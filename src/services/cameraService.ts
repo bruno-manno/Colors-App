@@ -15,6 +15,7 @@ export async function takePhoto(cameraRef: RefObject<CameraView | null>): Promis
 
   const photo = await camera.takePictureAsync({
     quality: 1,
+    // POC: reduce latency by skipping extra processing when available.
     skipProcessing: true,
   });
 

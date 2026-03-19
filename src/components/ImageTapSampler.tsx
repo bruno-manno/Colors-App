@@ -55,7 +55,8 @@ export function ImageTapSampler({
     if (!bitmap) return;
     const { locationX, locationY } = evt.nativeEvent;
 
-    // Account for resizeMode="contain" letterboxing.
+    // The image uses `resizeMode="contain"`, so it may be letterboxed inside the frame.
+    // We map taps into the *drawn* image rect to avoid sampling drift near the bars.
     const scale = Math.min(frameSize.w / imageWidth, frameSize.h / imageHeight);
     const drawnW = imageWidth * scale;
     const drawnH = imageHeight * scale;

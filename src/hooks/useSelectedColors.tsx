@@ -15,6 +15,8 @@ export function SelectedColorsProvider({ children }: { children: ReactNode }) {
   const [b, setB] = useState<ColorSample | null>(null);
 
   const pushColor = useCallback((color: ColorSample) => {
+    // POC behavior: first sample fills A, second fills B, subsequent samples replace B.
+    // This keeps the UI predictable without introducing more complex selection UX.
     if (!a) {
       setA(color);
       return;

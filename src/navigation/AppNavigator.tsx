@@ -7,6 +7,7 @@ import type { RootStackParamList } from './types';
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function AppNavigator() {
+  // POC: stack-only flow keeps navigation simple (Camera → Analysis → Comparison).
   return (
     <Stack.Navigator initialRouteName="Camera">
       <Stack.Screen name="Camera" component={CameraScreen} />

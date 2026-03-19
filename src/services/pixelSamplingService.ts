@@ -11,6 +11,8 @@ export interface DownscaledBitmap {
 }
 
 function base64ToArrayBuffer(base64: string): ArrayBuffer {
+  // In React Native, `atob` is not guaranteed to exist (Hermes/platform differences).
+  // `base64-js` is small, reliable, and works across Expo/RN environments.
   const bytes = toByteArray(base64);
   // Ensure the return type is a true ArrayBuffer (not SharedArrayBuffer).
   return bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer;
@@ -20,6 +22,7 @@ export async function createDownscaledBitmap(
   uri: string,
   targetWidth: number = 96
 ): Promise<DownscaledBitmap> {
+  // POC trade-off: we downscale once (fast) and sample from the smaller bitmap (approximate).
   const result = await ImageManipulator.manipulateAsync(
     uri,
     [{ resize: { width: targetWidth } }],
