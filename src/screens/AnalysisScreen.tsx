@@ -1,86 +1,91 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { ActivityIndicator, StyleSheet, Text, View } from 'react-native';
 import type { RootStackParamList } from '../navigation/types';
 import { ImageTapSampler } from '../components/ImageTapSampler';
 import type { ColorSample, Rgb } from '../types/color';
 import { rgbToHex } from '../utils/color';
-import { useSelectedColors } from '../hooks/useSelectedColors';
 import { ColorSwatch } from '../components/ColorSwatch';
+import { sessionService, type PhotoTarget } from '../services/sessionService';
+import { type ColorUniformityResult } from '../utils/colorUniformity';
+import { ColorInfoCard } from '../components/ColorInfoCard';
+import { theme } from '../utils/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Analysis'>;
 
 export function AnalysisScreen({ route, navigation }: Props) {
-  const { uri, width, height } = route.params;
+  const { uri, width, height, target } = route.params;
   const [lastRgb, setLastRgb] = useState<Rgb | null>(null);
-  const hex = lastRgb ? rgbToHex(lastRgb) : null;
-  const { a, b, pushColor } = useSelectedColors();
+  const [a, setA] = useState<ColorSample | null>(sessionService.getSession().colorA ?? null);
+  const [b, setB] = useState<ColorSample | null>(sessionService.getSession().colorB ?? null);
+  const [isConfirming, setIsConfirming] = useState(false);
+  const [uniformity, setUniformity] = useState<ColorUniformityResult | null>(null);
 
-  const onSample = (rgb: Rgb) => {
+  const nextTarget: PhotoTarget = target === 'A' ? 'B' : 'A';
+
+  const onSample = (rgb: Rgb, regionUniformity?: ColorUniformityResult) => {
+    if (isConfirming) return;
+    setIsConfirming(true);
     setLastRgb(rgb);
+    setUniformity(regionUniformity ?? null);
     const sample: ColorSample = { ...rgb, hex: rgbToHex(rgb) };
-    pushColor(sample);
+
+    sessionService.setColor(target, sample);
+    if (target === 'A') setA(sample);
+    else setB(sample);
+
+    // Uniformity computed in the sampler for the same region.
+    // (The callback signature allows us to capture it in-place.)
+    // Demo-ready UX: immediately advance after the user selects a color.
+    setTimeout(() => {
+      if (target === 'A') navigation.navigate('Camera', { target: nextTarget });
+      else navigation.navigate('Comparison');
+    }, 450);
   };
 
-  const canCompare = Boolean(a && b);
+  const currentColor = lastRgb ? ({ ...lastRgb, hex: rgbToHex(lastRgb) }) : null;
+  const currentLabel = target === 'A' ? 'Photo A sample' : 'Photo B sample';
 
   return (
     <View style={styles.container}>
-      <ImageTapSampler uri={uri} imageWidth={width} imageHeight={height} onSample={onSample} />
+      <View style={styles.imageArea}>
+        <ImageTapSampler uri={uri} imageWidth={width} imageHeight={height} onSample={onSample} />
+      </View>
 
-      <View style={styles.panel}>
-        <View style={styles.panelHeader}>
-          <View style={[styles.lastSwatch, { backgroundColor: hex ?? '#222' }]} />
-          <View style={styles.lastText}>
-            <Text style={styles.lastHex}>{hex ?? 'Tap the image to sample'}</Text>
-            {lastRgb ? <Text style={styles.lastRgb}>{`RGB(${lastRgb.r}, ${lastRgb.g}, ${lastRgb.b})`}</Text> : null}
-          </View>
+      <View style={styles.bottomArea}>
+        <View style={styles.capturedRow}>
+          <ColorSwatch label="A" color={a} />
+          <ColorSwatch label="B" color={b} />
         </View>
 
-        <ColorSwatch label="A" color={a} />
-        <ColorSwatch label="B" color={b} />
+        <ColorInfoCard label={currentLabel} color={currentColor} uniformity={uniformity} />
 
-        <Pressable
-          onPress={() => {
-            if (!a || !b) return;
-            navigation.navigate('Comparison', { a, b });
-          }}
-          disabled={!canCompare}
-          style={({ pressed }) => [
-            styles.compareButton,
-            !canCompare ? styles.compareButtonDisabled : null,
-            pressed && canCompare ? styles.compareButtonPressed : null,
-          ]}
-        >
-          <Text style={styles.compareButtonText}>Compare</Text>
-        </Pressable>
+        <View style={styles.progressRow}>
+          {isConfirming ? <ActivityIndicator /> : null}
+          {isConfirming ? (
+            <Text style={styles.progressText}>
+              {target === 'A' ? 'Capturing photo B…' : 'Computing comparison…'}
+            </Text>
+          ) : null}
+        </View>
       </View>
     </View>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: '#0b0b0b' },
-  panel: {
+  container: { flex: 1, backgroundColor: theme.bg },
+  imageArea: { flex: 1 },
+  bottomArea: {
     paddingHorizontal: 16,
     paddingBottom: 16,
-    gap: 6,
   },
-  panelHeader: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
-  lastSwatch: { width: 44, height: 44, borderRadius: 10, borderWidth: 1, borderColor: '#333' },
-  lastText: { flex: 1 },
-  lastHex: { color: '#fff', fontSize: 14, fontWeight: '700' },
-  lastRgb: { color: '#bbb', fontSize: 12, marginTop: 2 },
-  compareButton: {
-    marginTop: 8,
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: '#fff',
-    alignItems: 'center',
-    justifyContent: 'center',
+  capturedRow: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    gap: 12,
   },
-  compareButtonDisabled: { opacity: 0.4 },
-  compareButtonPressed: { opacity: 0.85 },
-  compareButtonText: { color: '#000', fontWeight: '700', fontSize: 16 },
+  progressRow: { flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 12 },
+  progressText: { color: '#999', fontSize: 12, fontWeight: '700' },
 });
 

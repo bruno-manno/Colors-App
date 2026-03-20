@@ -1,31 +1,71 @@
-import { CameraView } from 'expo-camera';
-import { useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, Text, View } from 'react-native';
+import { CameraView, type FlashMode, type FocusMode } from 'expo-camera';
+import { useEffect, useRef, useState } from 'react';
+import { ActivityIndicator, Pressable, Switch, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
 import { useCameraPermission } from '../hooks/useCameraPermissions';
 import { takePhoto } from '../services/cameraService';
+import { FocusIndicator } from '../components/FocusIndicator';
+import { sessionService } from '../services/sessionService';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Camera'>;
 
-export function CameraScreen({ navigation }: Props) {
+export function CameraScreen({ route, navigation }: Props) {
   const cameraRef = useRef<CameraView>(null);
   const { granted, requestPermission } = useCameraPermission();
   const [capturing, setCapturing] = useState(false);
+  const { target } = route.params;
+  const insets = useSafeAreaInsets();
+
+  type FlashModeOption = Extract<FlashMode, 'auto' | 'on' | 'off'>;
+  const [flashMode, setFlashMode] = useState<FlashModeOption>('auto');
+  const [captureSoundEnabled, setCaptureSoundEnabled] = useState(true);
+
+  // expo-camera doesn't expose tap-to-point focus, so we approximate it with one-shot autofocus.
+  const [autofocusMode, setAutofocusMode] = useState<FocusMode>('off');
+
+  const autofocusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [focusIndicator, setFocusIndicator] = useState<{ x: number; y: number; token: number } | null>(null);
+  const focusTokenRef = useRef<number | null>(null);
+
+  useEffect(() => {
+    return () => {
+      if (autofocusTimeoutRef.current) clearTimeout(autofocusTimeoutRef.current);
+    };
+  }, []);
 
   const onCapture = async () => {
     if (!granted || capturing) return;
     setCapturing(true);
     try {
-      const photo = await takePhoto(cameraRef);
+      const photo = await takePhoto(cameraRef, { shutterSound: captureSoundEnabled });
+      sessionService.setImage(target, photo);
       navigation.navigate('Analysis', {
         uri: photo.uri,
         width: photo.width,
         height: photo.height,
+        target,
       });
     } finally {
       setCapturing(false);
     }
+  };
+
+  const triggerOneShotAutofocus = () => {
+    if (autofocusTimeoutRef.current) clearTimeout(autofocusTimeoutRef.current);
+    setAutofocusMode('on');
+    autofocusTimeoutRef.current = setTimeout(() => setAutofocusMode('off'), 650);
+  };
+
+  const onFocusTapIn = (evt: any) => {
+    if (!granted || capturing) return;
+
+    const { locationX, locationY } = evt.nativeEvent;
+    const token = Date.now();
+    focusTokenRef.current = token;
+    setFocusIndicator({ x: locationX, y: locationY, token });
+    triggerOneShotAutofocus();
   };
 
   if (!granted) {
@@ -41,20 +81,82 @@ export function CameraScreen({ navigation }: Props) {
 
   return (
     <View style={styles.container}>
-      <CameraView ref={cameraRef} style={styles.camera} facing="back" />
-      <View style={styles.controls}>
+      <View style={styles.cameraContainer}>
+        <CameraView
+          ref={cameraRef}
+          style={StyleSheet.absoluteFill}
+          facing="back"
+          flash={flashMode}
+          autofocus={autofocusMode}
+        />
+
+        {/* Transparent overlay to capture taps for focus feedback. */}
         <Pressable
-          accessibilityRole="button"
-          onPress={onCapture}
-          disabled={capturing}
-          style={({ pressed }) => [
-            styles.captureButton,
-            pressed && !capturing ? styles.captureButtonPressed : null,
-            capturing ? styles.captureButtonDisabled : null,
-          ]}
-        >
-          {capturing ? <ActivityIndicator /> : <Text style={styles.captureText}>Capture</Text>}
-        </Pressable>
+          style={StyleSheet.absoluteFill}
+          onPressIn={onFocusTapIn}
+          disabled={!granted || capturing}
+        />
+
+        <View style={[styles.topBar, { paddingTop: 12 + insets.top }]}>
+          <View style={styles.controlPill}>
+            <Text style={styles.controlLabel}>Flash</Text>
+            <View style={styles.segmented}>
+              {(['auto', 'on', 'off'] as const).map((mode) => {
+                const active = mode === flashMode;
+                return (
+                  <Pressable
+                    key={mode}
+                    onPress={() => setFlashMode(mode)}
+                    style={({ pressed }) => [
+                      styles.segment,
+                      active ? styles.segmentActive : null,
+                      pressed && !active ? styles.segmentPressed : null,
+                    ]}
+                  >
+                    <Text style={[styles.segmentText, active ? styles.segmentTextActive : null]}>
+                      {mode === 'auto' ? 'Auto' : mode === 'on' ? 'On' : 'Off'}
+                    </Text>
+                  </Pressable>
+                );
+              })}
+            </View>
+          </View>
+
+          <View style={styles.controlPill}>
+            <Text style={styles.controlLabel}>Capture sound</Text>
+            <Switch value={captureSoundEnabled} onValueChange={setCaptureSoundEnabled} />
+          </View>
+        </View>
+
+        <View style={[styles.bottomBar, { bottom: 16 + insets.bottom }]}>
+          <Pressable
+            accessibilityRole="button"
+            onPress={onCapture}
+            disabled={capturing}
+            style={({ pressed }) => [
+              styles.captureButton,
+              pressed && !capturing ? styles.captureButtonPressed : null,
+              capturing ? styles.captureButtonDisabled : null,
+            ]}
+          >
+            {capturing ? (
+              <ActivityIndicator />
+            ) : (
+              <View style={styles.captureInner} />
+            )}
+          </Pressable>
+        </View>
+
+        {focusIndicator ? (
+          <FocusIndicator
+            token={focusIndicator.token}
+            x={focusIndicator.x}
+            y={focusIndicator.y}
+            onDone={(doneToken) => {
+              if (focusTokenRef.current === doneToken) setFocusIndicator(null);
+            }}
+          />
+        ) : null}
       </View>
     </View>
   );
@@ -62,29 +164,76 @@ export function CameraScreen({ navigation }: Props) {
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#000' },
-  camera: { flex: 1 },
-  controls: {
-    padding: 16,
+  cameraContainer: {
+    flex: 1,
     backgroundColor: '#000',
+    position: 'relative',
   },
-  captureButton: {
-    height: 48,
-    borderRadius: 12,
-    backgroundColor: '#fff',
+  topBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    top: 0,
+    paddingHorizontal: 16,
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    zIndex: 10,
+  },
+  controlPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 16,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+  },
+  controlLabel: { color: '#fff', fontSize: 12, fontWeight: '700', opacity: 0.92 },
+  segmented: {
+    flexDirection: 'row',
+    backgroundColor: 'rgba(255,255,255,0.10)',
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+    overflow: 'hidden',
+  },
+  segment: {
+    paddingVertical: 8,
+    paddingHorizontal: 10,
+    minWidth: 56,
     alignItems: 'center',
     justifyContent: 'center',
   },
-  captureButtonPressed: {
-    opacity: 0.85,
+  segmentActive: { backgroundColor: 'rgba(255,255,255,0.92)' },
+  segmentPressed: { backgroundColor: 'rgba(255,255,255,0.18)' },
+  segmentText: { color: '#fff', fontSize: 12, fontWeight: '800' },
+  segmentTextActive: { color: '#000' },
+  bottomBar: {
+    position: 'absolute',
+    left: 0,
+    right: 0,
+    alignItems: 'center',
+    zIndex: 10,
   },
-  captureButtonDisabled: {
-    opacity: 0.6,
+  captureButton: {
+    width: 86,
+    height: 86,
+    borderRadius: 43,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.35,
+    shadowRadius: 18,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
   },
-  captureText: {
-    fontSize: 16,
-    fontWeight: '600',
-    color: '#000',
-  },
+  captureInner: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#000' },
+  captureButtonPressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
+  captureButtonDisabled: { opacity: 0.6 },
   permissionContainer: { flex: 1, padding: 24, justifyContent: 'center' },
   permissionTitle: { fontSize: 18, fontWeight: '600', marginBottom: 12 },
   permissionButton: {

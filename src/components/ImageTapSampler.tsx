@@ -1,15 +1,23 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'react-native';
 import type { Rgb } from '../types/color';
-import { createDownscaledBitmap, sampleBitmapPixel, type DownscaledBitmap } from '../services/pixelSamplingService';
+import {
+  createDownscaledBitmap,
+  sampleBitmapPixel,
+  sampleBitmapRegion,
+  type DownscaledBitmap,
+} from '../services/pixelSamplingService';
 import { clampInt } from '../utils/geometry';
+import type { ColorUniformityResult } from '../utils/colorUniformity';
+import { SamplingMagnifier } from './SamplingMagnifier';
 
 interface Props {
   uri: string;
   imageWidth: number;
   imageHeight: number;
-  onSample: (rgb: Rgb) => void;
+  onSample: (rgb: Rgb, uniformity?: ColorUniformityResult) => void;
   targetDownscaleWidth?: number;
+  areaSize?: number;
 }
 
 export function ImageTapSampler({
@@ -17,7 +25,8 @@ export function ImageTapSampler({
   imageWidth,
   imageHeight,
   onSample,
-  targetDownscaleWidth = 96,
+  targetDownscaleWidth = 256,
+  areaSize = 7,
 }: Props) {
   const { width: screenWidth } = useWindowDimensions();
   const horizontalPadding = 16;
@@ -28,7 +37,15 @@ export function ImageTapSampler({
   const [bitmap, setBitmap] = useState<DownscaledBitmap | null>(null);
   const [samplerStatus, setSamplerStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [marker, setMarker] = useState<{ x: number; y: number } | null>(null);
+  const [magnifier, setMagnifier] = useState<{
+    token: number;
+    centerX: number;
+    centerY: number;
+    frameX: number;
+    frameY: number;
+  } | null>(null);
   const frameSize = useMemo(() => ({ w: contentWidth, h: contentHeight }), [contentWidth, contentHeight]);
+  const magnifierTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(() => {
     let cancelled = false;
@@ -82,14 +99,22 @@ export function ImageTapSampler({
     const markerY = offsetY + ((by + 0.5) / bitmap.height) * drawnH;
     setMarker({ x: markerX, y: markerY });
 
-    onSample(sampleBitmapPixel(bitmap, bx, by));
+    const token = Date.now();
+    setMagnifier({ token, centerX: bx, centerY: by, frameX: markerX, frameY: markerY });
+    if (magnifierTimeoutRef.current) clearTimeout(magnifierTimeoutRef.current);
+    magnifierTimeoutRef.current = setTimeout(() => {
+      setMagnifier((cur) => (cur?.token === token ? null : cur));
+    }, 900);
+
+    const { rgb, uniformity } = sampleBitmapRegion(bitmap, bx, by, areaSize);
+    onSample(rgb, uniformity);
   };
 
   return (
     <View style={styles.container}>
       <View style={[styles.imageFrame, { width: contentWidth, height: contentHeight }]}>
         <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
-        <Pressable onPress={onPress} style={StyleSheet.absoluteFill} />
+        <Pressable onPressIn={onPress} style={StyleSheet.absoluteFill} />
         {marker ? (
           <View
             pointerEvents="none"
@@ -105,6 +130,17 @@ export function ImageTapSampler({
             <View style={styles.markerVertical} />
             <View style={styles.markerCenter} />
           </View>
+        ) : null}
+        {magnifier ? (
+          <SamplingMagnifier
+            bitmap={bitmap}
+            centerX={magnifier.centerX}
+            centerY={magnifier.centerY}
+            frameX={magnifier.frameX}
+            frameY={magnifier.frameY}
+            frameWidth={frameSize.w}
+            frameHeight={frameSize.h}
+          />
         ) : null}
         {samplerStatus !== 'ready' ? (
           <View pointerEvents="none" style={styles.statusPill}>

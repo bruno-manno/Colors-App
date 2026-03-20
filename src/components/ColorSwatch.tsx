@@ -1,5 +1,6 @@
 import { StyleSheet, Text, View } from 'react-native';
 import type { ColorSample } from '../types/color';
+import { theme } from '../utils/theme';
 
 interface Props {
   label: string;
@@ -25,8 +26,8 @@ const styles = StyleSheet.create({
   container: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8 },
   swatch: { width: 44, height: 44, borderRadius: 10, borderWidth: 1, borderColor: '#333' },
   meta: { flex: 1 },
-  label: { color: '#bbb', fontSize: 12, fontWeight: '700', letterSpacing: 0.4 },
-  value: { color: '#fff', fontSize: 14, fontWeight: '700', marginTop: 2 },
-  subvalue: { color: '#aaa', fontSize: 12, marginTop: 2 },
+  label: { color: theme.softText, fontSize: 12, fontWeight: '700', letterSpacing: 0.4 },
+  value: { color: theme.text, fontSize: 14, fontWeight: '700', marginTop: 2 },
+  subvalue: { color: theme.muted, fontSize: 12, marginTop: 2 },
 });
 
