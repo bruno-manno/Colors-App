@@ -39,10 +39,46 @@ export async function createDownscaledBitmap(
   return { width: decoded.width, height: decoded.height, rgba };
 }
 
-export function sampleBitmapPixel(bitmap: DownscaledBitmap, x: number, y: number): Rgb {
+export function sampleBitmapPixel(
+  bitmap: DownscaledBitmap,
+  x: number,
+  y: number,
+  areaSize: number = 5
+): Rgb {
   const xx = clampInt(x, 0, bitmap.width - 1);
   const yy = clampInt(y, 0, bitmap.height - 1);
-  const idx = (yy * bitmap.width + xx) * 4;
-  return { r: bitmap.rgba[idx], g: bitmap.rgba[idx + 1], b: bitmap.rgba[idx + 2] };
+  const sampleSize = Math.max(1, Math.floor(areaSize));
+  const radius = Math.floor(sampleSize / 2);
+
+  const startX = Math.max(0, xx - radius);
+  const endX = Math.min(bitmap.width - 1, xx + radius);
+  const startY = Math.max(0, yy - radius);
+  const endY = Math.min(bitmap.height - 1, yy + radius);
+
+  let sumR = 0;
+  let sumG = 0;
+  let sumB = 0;
+  let count = 0;
+
+  for (let sy = startY; sy <= endY; sy += 1) {
+    for (let sx = startX; sx <= endX; sx += 1) {
+      const idx = (sy * bitmap.width + sx) * 4;
+      sumR += bitmap.rgba[idx];
+      sumG += bitmap.rgba[idx + 1];
+      sumB += bitmap.rgba[idx + 2];
+      count += 1;
+    }
+  }
+
+  if (count === 0) {
+    const idx = (yy * bitmap.width + xx) * 4;
+    return { r: bitmap.rgba[idx], g: bitmap.rgba[idx + 1], b: bitmap.rgba[idx + 2] };
+  }
+
+  return {
+    r: Math.round(sumR / count),
+    g: Math.round(sumG / count),
+    b: Math.round(sumB / count),
+  };
 }
 

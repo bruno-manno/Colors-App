@@ -3,12 +3,15 @@ import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { ColorSwatch } from '../components/ColorSwatch';
 import type { RootStackParamList } from '../navigation/types';
 import { rgbDistance } from '../utils/colorDistance';
+import { rgbToLab } from '../utils/colorSpaces';
+import { deltaE76 } from '../utils/deltaE';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Comparison'>;
 
 export function ComparisonScreen({ route, navigation }: Props) {
   const { a, b } = route.params;
-  const distance = rgbDistance(a, b);
+  const rgbDistanceValue = rgbDistance(a, b);
+  const deltaEValue = deltaE76(rgbToLab(a), rgbToLab(b));
 
   return (
     <View style={styles.container}>
@@ -19,7 +22,14 @@ export function ComparisonScreen({ route, navigation }: Props) {
         <View style={styles.divider} />
 
         <Text style={styles.distanceLabel}>RGB distance</Text>
-        <Text style={styles.distanceValue}>{distance.toFixed(2)}</Text>
+        <Text style={styles.distanceValue}>{rgbDistanceValue.toFixed(2)}</Text>
+        <Text style={styles.metricHint}>Euclidean distance in RGB space.</Text>
+
+        <View style={styles.metricSpacer} />
+
+        <Text style={styles.distanceLabel}>DeltaE76</Text>
+        <Text style={styles.distanceValue}>{deltaEValue.toFixed(2)}</Text>
+        <Text style={styles.metricHint}>Perceptual difference in LAB space (D65).</Text>
         <Text style={styles.hint}>Lower means more similar.</Text>
 
         <Pressable onPress={() => navigation.popToTop()} style={styles.backButton}>
@@ -43,6 +53,8 @@ const styles = StyleSheet.create({
   divider: { height: 1, backgroundColor: '#222', marginVertical: 12 },
   distanceLabel: { color: '#bbb', fontSize: 12, fontWeight: '700', letterSpacing: 0.4 },
   distanceValue: { color: '#fff', fontSize: 28, fontWeight: '800', marginTop: 4 },
+  metricHint: { color: '#8f8f8f', fontSize: 11, marginTop: 2 },
+  metricSpacer: { height: 10 },
   hint: { color: '#aaa', fontSize: 12, marginTop: 4 },
   backButton: {
     marginTop: 16,

@@ -27,6 +27,7 @@ export function ImageTapSampler({
 
   const [bitmap, setBitmap] = useState<DownscaledBitmap | null>(null);
   const [samplerStatus, setSamplerStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [marker, setMarker] = useState<{ x: number; y: number } | null>(null);
   const frameSize = useMemo(() => ({ w: contentWidth, h: contentHeight }), [contentWidth, contentHeight]);
 
   useEffect(() => {
@@ -51,6 +52,10 @@ export function ImageTapSampler({
     };
   }, [uri, targetDownscaleWidth]);
 
+  useEffect(() => {
+    setMarker(null);
+  }, [uri, frameSize.w, frameSize.h]);
+
   const onPress = (evt: { nativeEvent: { locationX: number; locationY: number } }) => {
     if (!bitmap) return;
     const { locationX, locationY } = evt.nativeEvent;
@@ -73,6 +78,10 @@ export function ImageTapSampler({
     const bx = clampInt(nx * bitmap.width, 0, bitmap.width - 1);
     const by = clampInt(ny * bitmap.height, 0, bitmap.height - 1);
 
+    const markerX = offsetX + ((bx + 0.5) / bitmap.width) * drawnW;
+    const markerY = offsetY + ((by + 0.5) / bitmap.height) * drawnH;
+    setMarker({ x: markerX, y: markerY });
+
     onSample(sampleBitmapPixel(bitmap, bx, by));
   };
 
@@ -81,6 +90,22 @@ export function ImageTapSampler({
       <View style={[styles.imageFrame, { width: contentWidth, height: contentHeight }]}>
         <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
         <Pressable onPress={onPress} style={StyleSheet.absoluteFill} />
+        {marker ? (
+          <View
+            pointerEvents="none"
+            style={[
+              styles.marker,
+              {
+                left: marker.x - MARKER_SIZE / 2,
+                top: marker.y - MARKER_SIZE / 2,
+              },
+            ]}
+          >
+            <View style={styles.markerHorizontal} />
+            <View style={styles.markerVertical} />
+            <View style={styles.markerCenter} />
+          </View>
+        ) : null}
         {samplerStatus !== 'ready' ? (
           <View pointerEvents="none" style={styles.statusPill}>
             <Text style={styles.statusText}>
@@ -93,12 +118,43 @@ export function ImageTapSampler({
   );
 }
 
+const MARKER_SIZE = 22;
+
 const styles = StyleSheet.create({
   container: { padding: 16, alignItems: 'center' },
   imageFrame: {
     backgroundColor: '#111',
     borderRadius: 12,
     overflow: 'hidden',
+  },
+  marker: {
+    position: 'absolute',
+    width: MARKER_SIZE,
+    height: MARKER_SIZE,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  markerHorizontal: {
+    position: 'absolute',
+    width: MARKER_SIZE,
+    height: 2,
+    backgroundColor: '#fff',
+    opacity: 0.95,
+  },
+  markerVertical: {
+    position: 'absolute',
+    width: 2,
+    height: MARKER_SIZE,
+    backgroundColor: '#fff',
+    opacity: 0.95,
+  },
+  markerCenter: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+    borderWidth: 1,
+    borderColor: '#111',
+    backgroundColor: '#fff',
   },
   statusPill: {
     position: 'absolute',
