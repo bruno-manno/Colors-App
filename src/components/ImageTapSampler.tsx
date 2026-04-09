@@ -3,7 +3,6 @@ import { Image, Pressable, StyleSheet, Text, useWindowDimensions, View } from 'r
 import type { Rgb } from '../types/color';
 import {
   createDownscaledBitmap,
-  sampleBitmapPixel,
   sampleBitmapRegion,
   type DownscaledBitmap,
 } from '../services/pixelSamplingService';
@@ -18,6 +17,8 @@ interface Props {
   onSample: (rgb: Rgb, uniformity?: ColorUniformityResult) => void;
   targetDownscaleWidth?: number;
   areaSize?: number;
+  /** When bitmap is ready, sample the center once (demo mode). */
+  autoSampleCenterOnce?: boolean;
 }
 
 export function ImageTapSampler({
@@ -27,15 +28,19 @@ export function ImageTapSampler({
   onSample,
   targetDownscaleWidth = 256,
   areaSize = 7,
+  autoSampleCenterOnce = false,
 }: Props) {
   const { width: screenWidth } = useWindowDimensions();
   const horizontalPadding = 16;
+  const safeW = Math.max(1, imageWidth);
+  const safeH = Math.max(1, imageHeight);
   const contentWidth = Math.max(1, screenWidth - horizontalPadding * 2);
-  const aspect = imageWidth > 0 ? imageHeight / imageWidth : 1;
+  const aspect = safeH / safeW;
   const contentHeight = Math.max(1, Math.round(contentWidth * aspect));
 
   const [bitmap, setBitmap] = useState<DownscaledBitmap | null>(null);
   const [samplerStatus, setSamplerStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [retryKey, setRetryKey] = useState(0);
   const [marker, setMarker] = useState<{ x: number; y: number } | null>(null);
   const [magnifier, setMagnifier] = useState<{
     token: number;
@@ -46,6 +51,13 @@ export function ImageTapSampler({
   } | null>(null);
   const frameSize = useMemo(() => ({ w: contentWidth, h: contentHeight }), [contentWidth, contentHeight]);
   const magnifierTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const autoSampledRef = useRef(false);
+  const onSampleRef = useRef(onSample);
+  onSampleRef.current = onSample;
+
+  useEffect(() => {
+    autoSampledRef.current = false;
+  }, [uri, autoSampleCenterOnce]);
 
   useEffect(() => {
     let cancelled = false;
@@ -67,21 +79,46 @@ export function ImageTapSampler({
     return () => {
       cancelled = true;
     };
-  }, [uri, targetDownscaleWidth]);
+  }, [uri, targetDownscaleWidth, retryKey]);
 
   useEffect(() => {
     setMarker(null);
   }, [uri, frameSize.w, frameSize.h]);
 
+  useEffect(() => {
+    if (!bitmap || !autoSampleCenterOnce || autoSampledRef.current || samplerStatus !== 'ready') return;
+    autoSampledRef.current = true;
+
+    const bx = clampInt(Math.floor(bitmap.width / 2), 0, bitmap.width - 1);
+    const by = clampInt(Math.floor(bitmap.height / 2), 0, bitmap.height - 1);
+
+    const scale = Math.min(frameSize.w / safeW, frameSize.h / safeH);
+    const drawnW = safeW * scale;
+    const drawnH = safeH * scale;
+    const offsetX = (frameSize.w - drawnW) / 2;
+    const offsetY = (frameSize.h - drawnH) / 2;
+    const markerX = offsetX + ((bx + 0.5) / bitmap.width) * drawnW;
+    const markerY = offsetY + ((by + 0.5) / bitmap.height) * drawnH;
+    setMarker({ x: markerX, y: markerY });
+
+    const token = Date.now();
+    setMagnifier({ token, centerX: bx, centerY: by, frameX: markerX, frameY: markerY });
+    if (magnifierTimeoutRef.current) clearTimeout(magnifierTimeoutRef.current);
+    magnifierTimeoutRef.current = setTimeout(() => {
+      setMagnifier((cur) => (cur?.token === token ? null : cur));
+    }, 900);
+
+    const { rgb, uniformity } = sampleBitmapRegion(bitmap, bx, by, areaSize);
+    onSampleRef.current(rgb, uniformity);
+  }, [bitmap, autoSampleCenterOnce, samplerStatus, areaSize, frameSize.w, frameSize.h, safeW, safeH]);
+
   const onPress = (evt: { nativeEvent: { locationX: number; locationY: number } }) => {
-    if (!bitmap) return;
+    if (!bitmap || samplerStatus !== 'ready') return;
     const { locationX, locationY } = evt.nativeEvent;
 
-    // The image uses `resizeMode="contain"`, so it may be letterboxed inside the frame.
-    // We map taps into the *drawn* image rect to avoid sampling drift near the bars.
-    const scale = Math.min(frameSize.w / imageWidth, frameSize.h / imageHeight);
-    const drawnW = imageWidth * scale;
-    const drawnH = imageHeight * scale;
+    const scale = Math.min(frameSize.w / safeW, frameSize.h / safeH);
+    const drawnW = safeW * scale;
+    const drawnH = safeH * scale;
     const offsetX = (frameSize.w - drawnW) / 2;
     const offsetY = (frameSize.h - drawnH) / 2;
 
@@ -114,7 +151,11 @@ export function ImageTapSampler({
     <View style={styles.container}>
       <View style={[styles.imageFrame, { width: contentWidth, height: contentHeight }]}>
         <Image source={{ uri }} style={StyleSheet.absoluteFill} resizeMode="contain" />
-        <Pressable onPressIn={onPress} style={StyleSheet.absoluteFill} />
+        <Pressable
+          onPressIn={onPress}
+          style={StyleSheet.absoluteFill}
+          disabled={samplerStatus !== 'ready'}
+        />
         {marker ? (
           <View
             pointerEvents="none"
@@ -131,7 +172,7 @@ export function ImageTapSampler({
             <View style={styles.markerCenter} />
           </View>
         ) : null}
-        {magnifier ? (
+        {magnifier && bitmap ? (
           <SamplingMagnifier
             bitmap={bitmap}
             centerX={magnifier.centerX}
@@ -142,11 +183,20 @@ export function ImageTapSampler({
             frameHeight={frameSize.h}
           />
         ) : null}
-        {samplerStatus !== 'ready' ? (
+        {samplerStatus === 'loading' ? (
           <View pointerEvents="none" style={styles.statusPill}>
-            <Text style={styles.statusText}>
-              {samplerStatus === 'loading' ? 'Preparing sampler…' : 'Sampling unavailable'}
-            </Text>
+            <Text style={styles.statusText}>Preparing sampler…</Text>
+          </View>
+        ) : null}
+        {samplerStatus === 'error' ? (
+          <View style={styles.errorOverlay}>
+            <Text style={styles.statusText}>Could not load this image for sampling.</Text>
+            <Pressable
+              onPress={() => setRetryKey((k) => k + 1)}
+              style={styles.retryButton}
+            >
+              <Text style={styles.retryButtonText}>Retry</Text>
+            </Pressable>
           </View>
         ) : null}
       </View>
@@ -204,5 +254,19 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.12)',
   },
   statusText: { color: '#fff', fontSize: 12, fontWeight: '600' },
+  errorOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    padding: 16,
+    gap: 12,
+  },
+  retryButton: {
+    paddingHorizontal: 20,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+  },
+  retryButtonText: { color: '#000', fontWeight: '800', fontSize: 14 },
 });
-
