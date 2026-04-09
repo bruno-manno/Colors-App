@@ -6,5 +6,7 @@ export interface Rgb {
 
 export interface ColorSample extends Rgb {
   hex: string;
+  /** Present for palette / database-backed samples */
+  name?: string;
 }
 
