@@ -5,7 +5,8 @@ export function useCameraPermission() {
 
   return {
     granted: Boolean(permission?.granted),
-    canAskAgain: Boolean(permission?.canAskAgain),
+    // If still undetermined, prefer showing the in-app prompt (not Settings).
+    canAskAgain: permission?.canAskAgain !== false,
     requestPermission,
   };
 }

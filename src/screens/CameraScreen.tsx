@@ -1,6 +1,15 @@
 import { CameraView, type FlashMode, type FocusMode } from 'expo-camera';
 import { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Pressable, Switch, StyleSheet, Text, View } from 'react-native';
+import {
+  ActivityIndicator,
+  Alert,
+  Linking,
+  Pressable,
+  Switch,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
@@ -13,8 +22,9 @@ type Props = NativeStackScreenProps<RootStackParamList, 'Camera'>;
 
 export function CameraScreen({ route, navigation }: Props) {
   const cameraRef = useRef<CameraView>(null);
-  const { granted, requestPermission } = useCameraPermission();
+  const { granted, requestPermission, canAskAgain } = useCameraPermission();
   const [capturing, setCapturing] = useState(false);
+  const [captureError, setCaptureError] = useState<string | null>(null);
   const { target } = route.params;
   const insets = useSafeAreaInsets();
 
@@ -37,16 +47,21 @@ export function CameraScreen({ route, navigation }: Props) {
 
   const onCapture = async () => {
     if (!granted || capturing) return;
+    setCaptureError(null);
     setCapturing(true);
     try {
       const photo = await takePhoto(cameraRef, { shutterSound: captureSoundEnabled });
       sessionService.setImage(target, photo);
       navigation.navigate('Analysis', {
         uri: photo.uri,
-        width: photo.width,
-        height: photo.height,
+        width: Math.max(1, photo.width),
+        height: Math.max(1, photo.height),
         target,
       });
+    } catch (e) {
+      const msg = e instanceof Error ? e.message : 'Could not capture photo';
+      setCaptureError(msg);
+      Alert.alert('Camera', msg);
     } finally {
       setCapturing(false);
     }
@@ -72,9 +87,20 @@ export function CameraScreen({ route, navigation }: Props) {
     return (
       <View style={styles.permissionContainer}>
         <Text style={styles.permissionTitle}>Camera permission needed</Text>
-        <Pressable onPress={requestPermission} style={styles.permissionButton}>
-          <Text style={styles.permissionButtonText}>Grant permission</Text>
-        </Pressable>
+        <Text style={styles.permissionBody}>
+          {canAskAgain
+            ? 'Allow camera access to capture photos for color sampling.'
+            : 'Camera access was denied. Enable it in system settings to use this path.'}
+        </Text>
+        {canAskAgain ? (
+          <Pressable onPress={() => void requestPermission()} style={styles.permissionButton}>
+            <Text style={styles.permissionButtonText}>Grant permission</Text>
+          </Pressable>
+        ) : (
+          <Pressable onPress={() => void Linking.openSettings()} style={styles.permissionButton}>
+            <Text style={styles.permissionButtonText}>Open settings</Text>
+          </Pressable>
+        )}
       </View>
     );
   }
@@ -129,9 +155,14 @@ export function CameraScreen({ route, navigation }: Props) {
         </View>
 
         <View style={[styles.bottomBar, { bottom: 16 + insets.bottom }]}>
+          {captureError ? (
+            <Text style={styles.captureErrorText} numberOfLines={2}>
+              {captureError}
+            </Text>
+          ) : null}
           <Pressable
             accessibilityRole="button"
-            onPress={onCapture}
+            onPress={() => void onCapture()}
             disabled={capturing}
             style={({ pressed }) => [
               styles.captureButton,
@@ -234,8 +265,17 @@ const styles = StyleSheet.create({
   captureInner: { width: 24, height: 24, borderRadius: 12, backgroundColor: '#000' },
   captureButtonPressed: { opacity: 0.85, transform: [{ scale: 0.98 }] },
   captureButtonDisabled: { opacity: 0.6 },
-  permissionContainer: { flex: 1, padding: 24, justifyContent: 'center' },
-  permissionTitle: { fontSize: 18, fontWeight: '600', marginBottom: 12 },
+  captureErrorText: {
+    color: '#ffb4b4',
+    fontSize: 12,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginBottom: 10,
+    maxWidth: 280,
+  },
+  permissionContainer: { flex: 1, padding: 24, justifyContent: 'center', backgroundColor: '#fff' },
+  permissionTitle: { fontSize: 18, fontWeight: '600', marginBottom: 8 },
+  permissionBody: { fontSize: 15, color: '#444', marginBottom: 16, lineHeight: 22 },
   permissionButton: {
     height: 44,
     borderRadius: 12,
