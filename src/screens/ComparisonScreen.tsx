@@ -1,66 +1,100 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useState } from 'react';
-import { Pressable, StyleSheet, Text, View } from 'react-native';
+import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import type { RootStackParamList } from '../navigation/types';
 import { rgbToLab } from '../utils/colorSpaces';
 import { sessionService } from '../services/sessionService';
 import { theme } from '../utils/theme';
 import { ImageColorSource } from '../services/colorSources/ImageColorSource';
 import { DatabaseColorSource } from '../services/colorSources/DatabaseColorSource';
-import { compareColorSources } from '../services/colorComparisonService';
+import {
+  compareColorSources,
+  compareTwoSamples,
+  humanLabelFromDeltaE,
+  approximateSimilarityPercent,
+} from '../services/colorComparisonService';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Comparison'>;
 
 export function ComparisonScreen({ navigation }: Props) {
-  const { colorA, colorB } = sessionService.getSession();
+  const { colorA, colorB, imageA, imageB } = sessionService.getSession();
   const [referenceMode, setReferenceMode] = useState<'photoB' | 'database'>('photoB');
 
   if (!colorA || !colorB) {
     return (
-      <View style={styles.container}>
+      <ScrollView
+        style={styles.scroll}
+        contentContainerStyle={styles.scrollContent}
+        keyboardShouldPersistTaps="handled"
+      >
         <View style={styles.card}>
-          <Text style={styles.metricHint}>Missing samples for A or B.</Text>
+          <Text style={styles.metricHint}>Pick two colors first (camera, gallery, or try demo).</Text>
           <Pressable
             onPress={() => {
               sessionService.reset();
-              navigation.navigate('Camera', { target: 'A' });
+              navigation.navigate('Home');
             }}
             style={styles.backButton}
           >
-            <Text style={styles.backButtonText}>Start Capture</Text>
+            <Text style={styles.backButtonText}>Back to Home</Text>
           </Pressable>
         </View>
-      </View>
+      </ScrollView>
     );
   }
+
+  const pairVsPhotoB = compareTwoSamples(colorA, colorB);
 
   const querySource = new ImageColorSource(colorA);
   const referenceSource =
     referenceMode === 'photoB' ? new ImageColorSource(colorB) : new DatabaseColorSource();
-  const comparison = compareColorSources(querySource, referenceSource);
-  const bestMatch = comparison.bestMatch;
+  const dbComparison = compareColorSources(querySource, referenceSource);
+  const bestMatch = dbComparison.bestMatch;
   const hasBestMatch = Boolean(bestMatch);
-  const topMatches = referenceMode === 'database' ? comparison.matches.slice(0, 3) : [];
-  const referenceColor = bestMatch?.color ?? colorB;
+  const topMatches = referenceMode === 'database' ? dbComparison.matches.slice(0, 5) : [];
+  const referenceColor = referenceMode === 'photoB' ? colorB : (bestMatch?.color ?? colorB);
 
-  const rgbDistanceValue = bestMatch?.rgbDistance ?? 0;
-  const deltaEValue = bestMatch?.deltaE76 ?? 0;
+  const headlineDeltaE =
+    referenceMode === 'photoB' ? pairVsPhotoB.deltaE76 : (bestMatch?.deltaE76 ?? 0);
+  const headlineLabel =
+    referenceMode === 'photoB'
+      ? pairVsPhotoB.humanLabel
+      : hasBestMatch
+        ? humanLabelFromDeltaE(bestMatch!.deltaE76)
+        : 'Different';
+  const headlineSimilarity =
+    referenceMode === 'photoB'
+      ? pairVsPhotoB.similarityApprox
+      : hasBestMatch
+        ? approximateSimilarityPercent(bestMatch!.deltaE76)
+        : 0;
 
-  const interpretation = deltaEValue <= 1 ? 'Imperceptible' : deltaEValue <= 2 ? 'Very small difference' : deltaEValue <= 5 ? 'Noticeable' : 'Significant difference';
+  const rgbDistanceValue =
+    referenceMode === 'photoB' ? pairVsPhotoB.rgbDistance : (bestMatch?.rgbDistance ?? 0);
 
   const aLab = rgbToLab(colorA);
   const bLab = rgbToLab(referenceColor);
 
+  const subtitleB =
+    referenceMode === 'photoB'
+      ? 'Photo B'
+      : hasBestMatch && referenceColor.name
+        ? referenceColor.name
+        : referenceMode === 'database' && hasBestMatch
+          ? 'Closest palette match'
+          : 'Color B';
+
   return (
-    <View style={styles.container}>
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={styles.scrollContent}
+      keyboardShouldPersistTaps="handled"
+    >
       <View style={styles.card}>
         <View style={styles.toggleRow}>
           <Pressable
             onPress={() => setReferenceMode('photoB')}
-            style={[
-              styles.toggleChip,
-              referenceMode === 'photoB' ? styles.toggleChipActive : null,
-            ]}
+            style={[styles.toggleChip, referenceMode === 'photoB' ? styles.toggleChipActive : null]}
           >
             <Text
               style={[
@@ -68,7 +102,7 @@ export function ComparisonScreen({ navigation }: Props) {
                 referenceMode === 'photoB' ? styles.toggleChipTextActive : null,
               ]}
             >
-              Photo B
+              vs Photo B
             </Text>
           </Pressable>
           <Pressable
@@ -84,9 +118,39 @@ export function ComparisonScreen({ navigation }: Props) {
                 referenceMode === 'database' ? styles.toggleChipTextActive : null,
               ]}
             >
-              Database
+              vs Palette
             </Text>
           </Pressable>
+        </View>
+
+        <View style={styles.headlineBlock}>
+          <Text style={styles.headlineLabel}>{headlineLabel}</Text>
+          <Text style={styles.headlineSub}>
+            {`ΔE ${headlineDeltaE.toFixed(2)} · ~${headlineSimilarity}% similar`}
+          </Text>
+          <Text style={styles.headlineHint}>Similarity % is a simple visual guide, not a standard.</Text>
+        </View>
+
+        {(imageA?.uri || imageB?.uri) && referenceMode === 'photoB' ? (
+          <View style={styles.thumbRow}>
+            {imageA?.uri ? (
+              <Image source={{ uri: imageA.uri }} style={styles.thumb} resizeMode="cover" />
+            ) : (
+              <View style={[styles.thumb, styles.thumbPlaceholder]} />
+            )}
+            <Text style={styles.thumbVs}>vs</Text>
+            {imageB?.uri ? (
+              <Image source={{ uri: imageB.uri }} style={styles.thumb} resizeMode="cover" />
+            ) : (
+              <View style={[styles.thumb, styles.thumbPlaceholder]} />
+            )}
+          </View>
+        ) : null}
+
+        <View style={styles.visualCompareRow}>
+          <View style={[styles.visualSwatch, { backgroundColor: colorA.hex }]} />
+          <View style={styles.visualDivider} />
+          <View style={[styles.visualSwatch, { backgroundColor: referenceColor.hex }]} />
         </View>
 
         <View style={styles.swatchRow}>
@@ -97,9 +161,7 @@ export function ComparisonScreen({ navigation }: Props) {
               <Text style={styles.valueKey}>HEX</Text>
               <Text style={styles.valueVal}>{colorA.hex}</Text>
               <Text style={styles.valueKey}>RGB</Text>
-              <Text style={styles.valueVal}>
-                {`(${colorA.r}, ${colorA.g}, ${colorA.b})`}
-              </Text>
+              <Text style={styles.valueVal}>{`(${colorA.r}, ${colorA.g}, ${colorA.b})`}</Text>
               <Text style={styles.valueKey}>LAB</Text>
               <Text style={styles.valueVal}>
                 {`(${aLab.l.toFixed(1)}, ${aLab.a.toFixed(1)}, ${aLab.b.toFixed(1)})`}
@@ -109,16 +171,16 @@ export function ComparisonScreen({ navigation }: Props) {
 
           <View style={styles.column}>
             <View style={[styles.bigSwatch, { backgroundColor: referenceColor.hex }]} />
-            <Text style={styles.columnTitle}>
-              {referenceMode === 'photoB'
-                ? 'Color B'
-                : hasBestMatch
-                  ? 'Best database match'
-                  : 'No database match'}
-            </Text>
+            <Text style={styles.columnTitle}>{subtitleB}</Text>
             <View style={styles.valuesBlock}>
               <Text style={styles.valueKey}>HEX</Text>
               <Text style={styles.valueVal}>{referenceColor.hex}</Text>
+              {referenceColor.name ? (
+                <>
+                  <Text style={styles.valueKey}>Name</Text>
+                  <Text style={styles.valueVal}>{referenceColor.name}</Text>
+                </>
+              ) : null}
               <Text style={styles.valueKey}>RGB</Text>
               <Text style={styles.valueVal}>
                 {`(${referenceColor.r}, ${referenceColor.g}, ${referenceColor.b})`}
@@ -135,30 +197,26 @@ export function ComparisonScreen({ navigation }: Props) {
 
         <View style={styles.metricsBlock}>
           <View style={styles.metricRow}>
-            <Text style={styles.metricKey}>RGB Distance</Text>
+            <Text style={styles.metricKey}>RGB distance</Text>
             <Text style={styles.metricVal}>{rgbDistanceValue.toFixed(2)}</Text>
-            <Text style={styles.metricHint}>Euclidean distance in RGB</Text>
+            <Text style={styles.metricHint}>Euclidean in sRGB (0–441)</Text>
           </View>
           <View style={styles.metricRow}>
-            <Text style={styles.metricKey}>DeltaE76</Text>
-            <Text style={styles.metricVal}>{deltaEValue.toFixed(2)}</Text>
-            <Text style={styles.metricHint}>Perceptual difference in LAB</Text>
+            <Text style={styles.metricKey}>Delta E (CIE76)</Text>
+            <Text style={styles.metricVal}>{headlineDeltaE.toFixed(2)}</Text>
+            <Text style={styles.metricHint}>Perceptual difference in Lab</Text>
           </View>
-        </View>
-
-        <View style={styles.interpretationBlock}>
-          <Text style={styles.interpretationLabel}>Difference</Text>
-          <Text style={styles.interpretationValue}>{interpretation}</Text>
         </View>
 
         {referenceMode === 'database' ? (
           <View style={styles.topMatchesBlock}>
-            <Text style={styles.topMatchesTitle}>Top database matches</Text>
+            <Text style={styles.topMatchesTitle}>Closest palette colors</Text>
             {topMatches.length > 0 ? (
               topMatches.map((m, idx) => (
-                <View key={`${m.color.hex}-${idx}`} style={styles.matchRow}>
+                <View key={`${m.color.hex}-${m.color.name ?? ''}-${idx}`} style={styles.matchRow}>
                   <View style={[styles.matchSwatch, { backgroundColor: m.color.hex }]} />
                   <View style={styles.matchMeta}>
+                    <Text style={styles.matchName}>{m.color.name ?? 'Unnamed'}</Text>
                     <Text style={styles.matchHex}>{m.color.hex}</Text>
                     <Text style={styles.matchDetail}>
                       {`RGB(${m.color.r}, ${m.color.g}, ${m.color.b})`}
@@ -166,12 +224,12 @@ export function ComparisonScreen({ navigation }: Props) {
                   </View>
                   <View style={styles.matchMetrics}>
                     <Text style={styles.matchMetric}>{`ΔE ${m.deltaE76.toFixed(2)}`}</Text>
-                    <Text style={styles.matchMetricSub}>{`RGB ${m.rgbDistance.toFixed(2)}`}</Text>
+                    <Text style={styles.matchMetricSub}>{humanLabelFromDeltaE(m.deltaE76)}</Text>
                   </View>
                 </View>
               ))
             ) : (
-              <Text style={styles.matchEmpty}>No database matches.</Text>
+              <Text style={styles.matchEmpty}>No palette matches.</Text>
             )}
           </View>
         ) : null}
@@ -186,12 +244,13 @@ export function ComparisonScreen({ navigation }: Props) {
           <Text style={styles.backButtonText}>Back to Home</Text>
         </Pressable>
       </View>
-    </View>
+    </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: theme.bg, padding: 16, justifyContent: 'center' },
+  scroll: { flex: 1, backgroundColor: theme.bg },
+  scrollContent: { padding: 16, paddingBottom: 32, flexGrow: 1, justifyContent: 'center' },
   card: {
     backgroundColor: theme.cardBg,
     borderRadius: 16,
@@ -224,6 +283,43 @@ const styles = StyleSheet.create({
   toggleChipTextActive: {
     color: '#000',
   },
+  headlineBlock: {
+    padding: 14,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+    gap: 4,
+  },
+  headlineLabel: { color: '#fff', fontSize: 22, fontWeight: '900' },
+  headlineSub: { color: '#cfcfcf', fontSize: 15, fontWeight: '700' },
+  headlineHint: { color: '#8f8f8f', fontSize: 10, fontWeight: '600', marginTop: 4 },
+  thumbRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 12,
+  },
+  thumb: {
+    width: 72,
+    height: 72,
+    borderRadius: 12,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+  },
+  thumbPlaceholder: { backgroundColor: '#2a2a2a' },
+  thumbVs: { color: '#888', fontWeight: '800', fontSize: 12 },
+  visualCompareRow: {
+    flexDirection: 'row',
+    alignItems: 'stretch',
+    height: 36,
+    borderRadius: 12,
+    overflow: 'hidden',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  visualSwatch: { flex: 1 },
+  visualDivider: { width: 3, backgroundColor: 'rgba(255,255,255,0.35)' },
   swatchRow: { flexDirection: 'row', justifyContent: 'space-between', gap: 12 },
   column: { flex: 1, gap: 10 },
   bigSwatch: {
@@ -255,19 +351,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.07)',
   },
   metricKey: { color: '#bbb', fontSize: 12, fontWeight: '800' },
-  metricVal: { color: '#fff', fontSize: 26, fontWeight: '900', marginTop: 2 },
+  metricVal: { color: '#fff', fontSize: 22, fontWeight: '900', marginTop: 2 },
   metricHint: { color: '#8f8f8f', fontSize: 11, marginTop: 0 },
-  interpretationBlock: {
-    marginTop: 4,
-    padding: 12,
-    borderRadius: 14,
-    backgroundColor: 'rgba(255,255,255,0.04)',
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.10)',
-    gap: 2,
-  },
-  interpretationLabel: { color: '#8f8f8f', fontSize: 11, fontWeight: '800' },
-  interpretationValue: { color: '#fff', fontSize: 18, fontWeight: '900' },
   topMatchesBlock: {
     marginTop: 2,
     padding: 12,
@@ -292,7 +377,8 @@ const styles = StyleSheet.create({
     borderColor: 'rgba(255,255,255,0.15)',
   },
   matchMeta: { flex: 1 },
-  matchHex: { color: '#fff', fontSize: 12, fontWeight: '800' },
+  matchName: { color: '#fff', fontSize: 13, fontWeight: '800' },
+  matchHex: { color: '#cfcfcf', fontSize: 11, fontWeight: '700', marginTop: 1 },
   matchDetail: { color: '#8f8f8f', fontSize: 11, marginTop: 1 },
   matchMetrics: { alignItems: 'flex-end' },
   matchMetric: { color: '#fff', fontSize: 12, fontWeight: '800' },
@@ -308,4 +394,3 @@ const styles = StyleSheet.create({
   },
   backButtonText: { color: '#000', fontWeight: '800', fontSize: 16 },
 });
-
