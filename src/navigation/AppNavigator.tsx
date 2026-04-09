@@ -10,7 +10,10 @@ const Stack = createNativeStackNavigator<RootStackParamList>();
 export function AppNavigator() {
   // POC: stack-only flow keeps navigation simple (Camera → Analysis → Comparison).
   return (
-    <Stack.Navigator initialRouteName="Home">
+    <Stack.Navigator
+      initialRouteName="Home"
+      screenOptions={{ headerShown: false, animation: 'slide_from_right' }}
+    >
       <Stack.Screen name="Home" component={HomeScreen} />
       <Stack.Screen name="Camera" component={CameraScreen} />
       <Stack.Screen name="Analysis" component={AnalysisScreen} />
