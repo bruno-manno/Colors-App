@@ -32,7 +32,9 @@ function normalizeHex(input: string): string | null {
 
 const app = express();
 app.use(cors());
-app.use(express.json());
+app.use(express.json({ limit: '24mb' }));
+
+const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
 app.get('/health', (_req, res) => {
   res.json({ ok: true });
@@ -75,6 +77,83 @@ app.post('/colors', async (req: Request, res: Response) => {
     }
     console.error(e);
     res.status(500).json({ error: 'Failed to save color' });
+  }
+});
+
+function parseTags(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const out: string[] = [];
+  for (const item of input) {
+    if (typeof item !== 'string') continue;
+    const t = item.trim();
+    if (t) out.push(t);
+  }
+  return out;
+}
+
+app.post('/photo-captures', async (req: Request, res: Response) => {
+  try {
+    const usernameRaw = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
+    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const description =
+      typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+    const mimeRaw = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : '';
+    const imageB64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64.trim() : '';
+    const sampledHex =
+      typeof req.body?.sampledHex === 'string' ? normalizeHex(req.body.sampledHex) : null;
+
+    const username = usernameRaw || 'anonymous';
+    if (!name) {
+      res.status(400).json({ error: 'name is required' });
+      return;
+    }
+    if (!imageB64) {
+      res.status(400).json({ error: 'imageBase64 is required' });
+      return;
+    }
+
+    let buf: Buffer;
+    try {
+      buf = Buffer.from(imageB64, 'base64');
+    } catch {
+      res.status(400).json({ error: 'imageBase64 is not valid base64' });
+      return;
+    }
+    if (buf.length < 16) {
+      res.status(400).json({ error: 'image is too small or empty' });
+      return;
+    }
+    if (buf.length > MAX_IMAGE_BYTES) {
+      res.status(413).json({ error: `image must be at most ${MAX_IMAGE_BYTES} bytes` });
+      return;
+    }
+
+    const allowedMime = new Set(['image/jpeg', 'image/png', 'image/webp']);
+    const mimeType =
+      mimeRaw && allowedMime.has(mimeRaw.toLowerCase()) ? mimeRaw.toLowerCase() : 'image/jpeg';
+
+    const tags = parseTags(req.body?.tags);
+    const tagsJson = JSON.stringify(tags);
+
+    const [result] = await pool.query<ResultSetHeader>(
+      `INSERT INTO photo_captures
+        (username, name, description, tags, image_mime, image_data, sampled_hex)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      [username, name, description || null, tagsJson, mimeType, buf, sampledHex],
+    );
+
+    res.status(201).json({
+      id: result.insertId,
+      username,
+      name,
+      description: description || null,
+      tags,
+      mimeType,
+      sampledHex,
+    });
+  } catch (e) {
+    console.error(e);
+    res.status(500).json({ error: 'Failed to save photo capture' });
   }
 });
 
