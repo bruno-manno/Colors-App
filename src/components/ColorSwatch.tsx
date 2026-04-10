@@ -1,19 +1,21 @@
 import { StyleSheet, Text, View } from 'react-native';
-import type { ColorSample } from '../types/color';
+import type { Color } from '../types/color';
+import { rgbToHex } from '../utils/color';
 import { theme } from '../utils/theme';
 
 interface Props {
   label: string;
-  color: ColorSample | null;
+  color: Color | null;
 }
 
 export function ColorSwatch({ label, color }: Props) {
+  const fill = color ? color.hex ?? rgbToHex(color) : '#222';
   return (
     <View style={styles.container}>
-      <View style={[styles.swatch, { backgroundColor: color?.hex ?? '#222' }]} />
+      <View style={[styles.swatch, { backgroundColor: fill }]} />
       <View style={styles.meta}>
         <Text style={styles.label}>{label}</Text>
-        <Text style={styles.value}>{color?.hex ?? '—'}</Text>
+        <Text style={styles.value}>{color ? color.hex ?? rgbToHex(color) : '—'}</Text>
         <Text style={styles.subvalue}>
           {color ? `RGB(${color.r}, ${color.g}, ${color.b})` : 'Tap image to sample'}
         </Text>

@@ -15,13 +15,8 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
 import { sessionService } from '../services/sessionService';
 import { theme } from '../utils/theme';
-import { NAMED_PALETTE } from '../data/namedPalette';
-import { hexToRgb, rgbToHex } from '../utils/color';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
-
-const DEMO_A_INDEX = 1;
-const DEMO_B_INDEX = 9;
 
 export function HomeScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
@@ -29,43 +24,23 @@ export function HomeScreen({ navigation }: Props) {
 
   const startCameraFlow = () => {
     sessionService.reset();
-    navigation.navigate('Camera', { target: 'A' });
+    navigation.navigate('Camera');
   };
 
-  const startInstantDemo = () => {
-    const e1 = NAMED_PALETTE[DEMO_A_INDEX];
-    const e2 = NAMED_PALETTE[DEMO_B_INDEX];
-    const rgb1 = hexToRgb(e1.hex);
-    const rgb2 = hexToRgb(e2.hex);
-    if (!rgb1 || !rgb2) return;
-    sessionService.reset();
-    sessionService.setColor('A', { ...rgb1, hex: rgbToHex(rgb1) });
-    sessionService.setColor('B', { ...rgb2, hex: rgbToHex(rgb2) });
-    navigation.navigate('Comparison');
-  };
-
-  const startDemoPhotos = () => {
-    const srcA = Image.resolveAssetSource(require('../../assets/demo/demo-a.png'));
-    const srcB = Image.resolveAssetSource(require('../../assets/demo/demo-b.png'));
-    if (!srcA?.uri || !srcB?.uri) {
-      Alert.alert('Demo', 'Sample images are missing from the app bundle.');
+  const openDemoPhoto = () => {
+    const src = Image.resolveAssetSource(require('../../assets/demo/demo-a.png'));
+    if (!src?.uri) {
+      Alert.alert('Demo', 'Sample image is missing from the app bundle.');
       return;
     }
-    const aw = Math.max(1, srcA.width ?? 1);
-    const ah = Math.max(1, srcA.height ?? 1);
-    const bw = Math.max(1, srcB.width ?? 1);
-    const bh = Math.max(1, srcB.height ?? 1);
+    const w = Math.max(1, src.width ?? 1);
+    const h = Math.max(1, src.height ?? 1);
     sessionService.reset();
-    sessionService.setImage('A', { uri: srcA.uri, width: aw, height: ah });
-    navigation.navigate('Analysis', {
-      uri: srcA.uri,
-      width: aw,
-      height: ah,
-      target: 'A',
-      demoAutoSample: true,
-      demoNextUri: srcB.uri,
-      demoNextWidth: bw,
-      demoNextHeight: bh,
+    sessionService.setCapturedPhoto({ uri: src.uri, width: w, height: h });
+    navigation.navigate('ColorPicker', {
+      uri: src.uri,
+      width: w,
+      height: h,
     });
   };
 
@@ -89,13 +64,11 @@ export function HomeScreen({ navigation }: Props) {
       const w = Math.max(1, asset.width ?? 1);
       const h = Math.max(1, asset.height ?? 1);
       sessionService.reset();
-      sessionService.setImage('A', { uri: asset.uri, width: w, height: h });
-      navigation.navigate('Analysis', {
+      sessionService.setCapturedPhoto({ uri: asset.uri, width: w, height: h });
+      navigation.navigate('ColorPicker', {
         uri: asset.uri,
         width: w,
         height: h,
-        target: 'A',
-        continueWithGallery: true,
       });
     } catch {
       Alert.alert('Gallery', 'Something went wrong opening your photos.');
@@ -114,7 +87,7 @@ export function HomeScreen({ navigation }: Props) {
     >
       <View style={styles.brandMark} />
       <Text style={styles.title}>Aduro Colors</Text>
-      <Text style={styles.subtitle}>Compare colors from photos or the built-in palette</Text>
+      <Text style={styles.subtitle}>Pick a color from one photo and match it to a palette</Text>
 
       <Pressable
         accessibilityRole="button"
@@ -122,8 +95,8 @@ export function HomeScreen({ navigation }: Props) {
         onPress={startCameraFlow}
         style={styles.primaryButton}
       >
-        <Text style={styles.primaryButtonText}>Compare colors</Text>
-        <Text style={styles.primarySub}>Camera — capture two photos</Text>
+        <Text style={styles.primaryButtonText}>Take a photo</Text>
+        <Text style={styles.primarySub}>Camera — then drag the loupe to sample</Text>
       </Pressable>
 
       <Pressable
@@ -137,7 +110,7 @@ export function HomeScreen({ navigation }: Props) {
         ) : (
           <>
             <Text style={styles.secondaryButtonText}>Choose from gallery</Text>
-            <Text style={styles.secondarySub}>Pick two photos in a row</Text>
+            <Text style={styles.secondarySub}>One image, then pick your color</Text>
           </>
         )}
       </Pressable>
@@ -145,21 +118,11 @@ export function HomeScreen({ navigation }: Props) {
       <Pressable
         accessibilityRole="button"
         disabled={busy}
-        onPress={startInstantDemo}
+        onPress={openDemoPhoto}
         style={styles.secondaryButton}
       >
-        <Text style={styles.secondaryButtonText}>Try instant demo</Text>
-        <Text style={styles.secondarySub}>No camera — see a sample comparison</Text>
-      </Pressable>
-
-      <Pressable
-        accessibilityRole="button"
-        disabled={busy}
-        onPress={startDemoPhotos}
-        style={styles.tertiaryButton}
-      >
-        <Text style={styles.tertiaryButtonText}>Try sample photos</Text>
-        <Text style={styles.tertiarySub}>Bundled images, auto-sampled</Text>
+        <Text style={styles.secondaryButtonText}>Try demo photo</Text>
+        <Text style={styles.secondarySub}>Bundled image — no camera needed</Text>
       </Pressable>
     </ScrollView>
   );
@@ -238,12 +201,4 @@ const styles = StyleSheet.create({
   },
   secondaryButtonText: { color: '#fff', fontSize: 16, fontWeight: '800' },
   secondarySub: { color: '#aaa', fontSize: 12, fontWeight: '600' },
-  tertiaryButton: {
-    paddingVertical: 10,
-    paddingHorizontal: 16,
-    alignItems: 'center',
-    gap: 2,
-  },
-  tertiaryButtonText: { color: '#7eb8ff', fontSize: 15, fontWeight: '800' },
-  tertiarySub: { color: '#666', fontSize: 11, fontWeight: '600' },
 });

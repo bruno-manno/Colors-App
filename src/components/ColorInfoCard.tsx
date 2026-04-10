@@ -1,12 +1,13 @@
 import { StyleSheet, Text, View } from 'react-native';
-import type { ColorSample } from '../types/color';
+import type { Color } from '../types/color';
+import { rgbToHex } from '../utils/color';
 import type { ColorUniformityResult } from '../utils/colorUniformity';
 import { rgbToLab } from '../utils/colorSpaces';
 import { theme } from '../utils/theme';
 
 interface Props {
   label: string;
-  color: ColorSample | null;
+  color: Color | null;
   uniformity: ColorUniformityResult | null;
 }
 
@@ -19,12 +20,12 @@ function uniformityLabel(deltaEVariance: number): string {
 
 export function ColorInfoCard({ label, color, uniformity }: Props) {
   const lab = color ? rgbToLab({ r: color.r, g: color.g, b: color.b }) : null;
-  const hex = color ? color.hex : null;
+  const hex = color ? color.hex ?? rgbToHex(color) : null;
 
   return (
     <View style={styles.card}>
       <View style={styles.headerRow}>
-        <View style={[styles.swatch, { backgroundColor: color?.hex ?? '#222' }]} />
+        <View style={[styles.swatch, { backgroundColor: color ? hex ?? '#222' : '#222' }]} />
         <View style={styles.headerText}>
           <Text style={styles.title}>{label}</Text>
           <Text style={styles.hex}>{hex ?? '—'}</Text>

@@ -20,23 +20,23 @@ import { sessionService } from '../services/sessionService';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Camera'>;
 
-export function CameraScreen({ route, navigation }: Props) {
+export function CameraScreen({ navigation }: Props) {
   const cameraRef = useRef<CameraView>(null);
   const { granted, requestPermission, canAskAgain } = useCameraPermission();
   const [capturing, setCapturing] = useState(false);
   const [captureError, setCaptureError] = useState<string | null>(null);
-  const { target } = route.params;
   const insets = useSafeAreaInsets();
 
   type FlashModeOption = Extract<FlashMode, 'auto' | 'on' | 'off'>;
   const [flashMode, setFlashMode] = useState<FlashModeOption>('auto');
   const [captureSoundEnabled, setCaptureSoundEnabled] = useState(true);
 
-  // expo-camera doesn't expose tap-to-point focus, so we approximate it with one-shot autofocus.
   const [autofocusMode, setAutofocusMode] = useState<FocusMode>('off');
 
   const autofocusTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const [focusIndicator, setFocusIndicator] = useState<{ x: number; y: number; token: number } | null>(null);
+  const [focusIndicator, setFocusIndicator] = useState<{ x: number; y: number; token: number } | null>(
+    null,
+  );
   const focusTokenRef = useRef<number | null>(null);
 
   useEffect(() => {
@@ -51,12 +51,11 @@ export function CameraScreen({ route, navigation }: Props) {
     setCapturing(true);
     try {
       const photo = await takePhoto(cameraRef, { shutterSound: captureSoundEnabled });
-      sessionService.setImage(target, photo);
-      navigation.navigate('Analysis', {
+      sessionService.setCapturedPhoto(photo);
+      navigation.navigate('ColorPicker', {
         uri: photo.uri,
         width: Math.max(1, photo.width),
         height: Math.max(1, photo.height),
-        target,
       });
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Could not capture photo';
@@ -73,7 +72,7 @@ export function CameraScreen({ route, navigation }: Props) {
     autofocusTimeoutRef.current = setTimeout(() => setAutofocusMode('off'), 650);
   };
 
-  const onFocusTapIn = (evt: any) => {
+  const onFocusTapIn = (evt: { nativeEvent: { locationX: number; locationY: number } }) => {
     if (!granted || capturing) return;
 
     const { locationX, locationY } = evt.nativeEvent;
@@ -89,7 +88,7 @@ export function CameraScreen({ route, navigation }: Props) {
         <Text style={styles.permissionTitle}>Camera permission needed</Text>
         <Text style={styles.permissionBody}>
           {canAskAgain
-            ? 'Allow camera access to capture photos for color sampling.'
+            ? 'Allow camera access to capture a photo and pick a color.'
             : 'Camera access was denied. Enable it in system settings to use this path.'}
         </Text>
         {canAskAgain ? (
@@ -116,7 +115,6 @@ export function CameraScreen({ route, navigation }: Props) {
           autofocus={autofocusMode}
         />
 
-        {/* Transparent overlay to capture taps for focus feedback. */}
         <Pressable
           style={StyleSheet.absoluteFill}
           onPressIn={onFocusTapIn}
@@ -285,4 +283,3 @@ const styles = StyleSheet.create({
   },
   permissionButtonText: { color: '#fff', fontWeight: '600' },
 });
-
