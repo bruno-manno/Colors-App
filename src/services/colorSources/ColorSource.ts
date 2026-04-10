@@ -1,6 +1,5 @@
-import type { ColorSample } from '../../types/color';
+import type { Color } from '../../types/color';
 
 export interface ColorSource {
-  getColors(): ColorSample[];
+  getColors(): Promise<Color[]>;
 }
-

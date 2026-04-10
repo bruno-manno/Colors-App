@@ -1,11 +1,10 @@
-import type { ColorSample } from '../../types/color';
+import type { Color } from '../../types/color';
 import type { ColorSource } from './ColorSource';
 
 export class ImageColorSource implements ColorSource {
-  constructor(private readonly color: ColorSample) {}
+  constructor(private readonly color: Color) {}
 
-  getColors(): ColorSample[] {
+  async getColors(): Promise<Color[]> {
     return [this.color];
   }
 }
-

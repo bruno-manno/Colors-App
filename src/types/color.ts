@@ -4,9 +4,13 @@ export interface Rgb {
   b: number;
 }
 
-export interface ColorSample extends Rgb {
-  hex: string;
-  /** Present for palette / database-backed samples */
+/** Canonical color for sources, matching, and navigation params. */
+export interface Color extends Rgb {
+  hex?: string;
   name?: string;
 }
 
+/** Sample with guaranteed hex (confirmed picks, UI). */
+export interface ColorSample extends Color {
+  hex: string;
+}
