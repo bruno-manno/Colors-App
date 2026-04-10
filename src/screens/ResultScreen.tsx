@@ -1,0 +1,181 @@
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { RootStackParamList } from '../navigation/types';
+import { sessionService } from '../services/sessionService';
+import {
+  ColorComparisonService,
+  type BestColorMatch,
+} from '../services/colorComparisonService';
+import { DatabaseColorSource } from '../services/colorSources/DatabaseColorSource';
+import { ImageColorSource } from '../services/colorSources/ImageColorSource';
+import { rgbToHex } from '../utils/color';
+import { theme } from '../utils/theme';
+
+type Props = NativeStackScreenProps<RootStackParamList, 'Result'>;
+
+export function ResultScreen({ route, navigation }: Props) {
+  const { selectedColor } = route.params;
+  const insets = useSafeAreaInsets();
+  const [loading, setLoading] = useState(true);
+  const [match, setMatch] = useState<BestColorMatch | null>(null);
+
+  const queryHex = selectedColor.hex ?? rgbToHex(selectedColor);
+
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    const run = async () => {
+      const service = new ColorComparisonService();
+      const withHex = { ...selectedColor, hex: queryHex };
+      const result = await service.findBestMatch(
+        new ImageColorSource(withHex),
+        new DatabaseColorSource(),
+      );
+      if (!cancelled) {
+        setMatch(result);
+        setLoading(false);
+      }
+    };
+    void run();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedColor, queryHex]);
+
+  const similarityPct = match ? Math.max(0, Math.min(100, Math.round(match.similarity * 100))) : 0;
+  const matchedHex =
+    match?.matchedColor.hex ??
+    (match?.matchedColor ? rgbToHex(match.matchedColor) : '#000000');
+
+  return (
+    <ScrollView
+      style={styles.scroll}
+      contentContainerStyle={[
+        styles.scrollContent,
+        { paddingTop: 20 + insets.top, paddingBottom: 28 + insets.bottom },
+      ]}
+      keyboardShouldPersistTaps="handled"
+    >
+      <View style={styles.card}>
+        <Text style={styles.headline}>Best match</Text>
+        <Text style={styles.subhead}>Compared to the built-in color set</Text>
+
+        {loading ? (
+          <View style={styles.loadingBlock}>
+            <ActivityIndicator size="large" color="#fff" />
+            <Text style={styles.loadingText}>Comparing colors…</Text>
+          </View>
+        ) : match ? (
+          <>
+            <View style={styles.similarityBlock}>
+              <Text style={styles.similarityValue}>{`${similarityPct}%`}</Text>
+              <Text style={styles.similarityLabel}>similarity (RGB distance)</Text>
+              <View style={styles.barTrack}>
+                <View style={[styles.barFill, { width: `${similarityPct}%` }]} />
+              </View>
+            </View>
+
+            <View style={styles.swatchRow}>
+              <View style={styles.column}>
+                <View style={[styles.bigSwatch, { backgroundColor: queryHex }]} />
+                <Text style={styles.columnTitle}>Your color</Text>
+                <Text style={styles.hexVal}>{queryHex}</Text>
+              </View>
+              <View style={styles.column}>
+                <View style={[styles.bigSwatch, { backgroundColor: matchedHex }]} />
+                <Text style={styles.columnTitle}>{match.matchedColor.name ?? 'Match'}</Text>
+                <Text style={styles.hexVal}>{matchedHex}</Text>
+              </View>
+            </View>
+          </>
+        ) : (
+          <Text style={styles.emptyText}>No match could be computed.</Text>
+        )}
+
+        <Pressable
+          onPress={() => {
+            sessionService.reset();
+            navigation.navigate('Home');
+          }}
+          style={styles.homeButton}
+        >
+          <Text style={styles.homeButtonText}>Back to Home</Text>
+        </Pressable>
+      </View>
+    </ScrollView>
+  );
+}
+
+const styles = StyleSheet.create({
+  scroll: { flex: 1, backgroundColor: theme.bg },
+  scrollContent: { paddingHorizontal: 16, flexGrow: 1, justifyContent: 'center' },
+  card: {
+    backgroundColor: theme.cardBg,
+    borderRadius: 16,
+    padding: 18,
+    borderWidth: 1,
+    borderColor: theme.cardBorder,
+    gap: 16,
+  },
+  headline: { color: '#fff', fontSize: 24, fontWeight: '900' },
+  subhead: { color: theme.muted, fontSize: 14, fontWeight: '600', marginTop: -8 },
+  loadingBlock: {
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingVertical: 32,
+    gap: 12,
+  },
+  loadingText: { color: theme.softText, fontSize: 14, fontWeight: '700' },
+  similarityBlock: {
+    padding: 16,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.1)',
+    gap: 8,
+  },
+  similarityValue: { color: '#fff', fontSize: 36, fontWeight: '900' },
+  similarityLabel: { color: theme.muted, fontSize: 12, fontWeight: '700' },
+  barTrack: {
+    height: 10,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    overflow: 'hidden',
+    marginTop: 4,
+  },
+  barFill: {
+    height: '100%',
+    borderRadius: 999,
+    backgroundColor: '#fff',
+  },
+  swatchRow: { flexDirection: 'row', gap: 14 },
+  column: { flex: 1, gap: 8 },
+  bigSwatch: {
+    width: '100%',
+    aspectRatio: 1,
+    borderRadius: 18,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.12)',
+  },
+  columnTitle: { color: theme.softText, fontSize: 13, fontWeight: '800' },
+  hexVal: { color: '#fff', fontSize: 15, fontWeight: '800' },
+  emptyText: { color: theme.muted, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  homeButton: {
+    marginTop: 8,
+    minHeight: 52,
+    borderRadius: 14,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  homeButtonText: { color: '#000', fontWeight: '900', fontSize: 17 },
+});
