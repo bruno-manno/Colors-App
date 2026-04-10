@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,6 +18,7 @@ import {
 } from '../services/colorComparisonService';
 import { DatabaseColorSource } from '../services/colorSources/DatabaseColorSource';
 import { ImageColorSource } from '../services/colorSources/ImageColorSource';
+import { saveColor } from '../services/savedColorsService';
 import { rgbToHex } from '../utils/color';
 import { theme } from '../utils/theme';
 
@@ -26,6 +28,7 @@ export function ResultScreen({ route, navigation }: Props) {
   const { selectedColor } = route.params;
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [match, setMatch] = useState<BestColorMatch | null>(null);
 
   const queryHex = selectedColor.hex ?? rgbToHex(selectedColor);
@@ -53,6 +56,7 @@ export function ResultScreen({ route, navigation }: Props) {
   }, [selectedColor, queryHex]);
 
   const similarityPct = match ? Math.max(0, Math.min(100, Math.round(match.similarity * 100))) : 0;
+  const deltaEText = match ? match.distance.toFixed(2) : '—';
   const matchedHex =
     match?.matchedColor.hex ??
     (match?.matchedColor ? rgbToHex(match.matchedColor) : '#000000');
@@ -79,7 +83,8 @@ export function ResultScreen({ route, navigation }: Props) {
           <>
             <View style={styles.similarityBlock}>
               <Text style={styles.similarityValue}>{`${similarityPct}%`}</Text>
-              <Text style={styles.similarityLabel}>similarity (RGB distance)</Text>
+              <Text style={styles.similarityLabel}>similarity (perceptual ΔE)</Text>
+              <Text style={styles.distanceText}>{`ΔE: ${deltaEText} • ${match.label}`}</Text>
               <View style={styles.barTrack}>
                 <View style={[styles.barFill, { width: `${similarityPct}%` }]} />
               </View>
@@ -101,6 +106,27 @@ export function ResultScreen({ route, navigation }: Props) {
         ) : (
           <Text style={styles.emptyText}>No match could be computed.</Text>
         )}
+
+        <Pressable
+          disabled={saving}
+          onPress={async () => {
+            setSaving(true);
+            const result = await saveColor({
+              color: { ...selectedColor, hex: queryHex },
+              name: match?.matchedColor.name ? `${match.matchedColor.name} (sample)` : undefined,
+            });
+            setSaving(false);
+            if (result.ok) Alert.alert('Saved', `${result.data.hex} was saved locally.`);
+            else Alert.alert('Not saved', result.message);
+          }}
+          style={({ pressed }) => [
+            styles.secondaryButton,
+            pressed ? styles.captureButtonPressed : null,
+            saving ? styles.secondaryButtonDisabled : null,
+          ]}
+        >
+          <Text style={styles.secondaryButtonText}>{saving ? 'Saving…' : 'Save selected color'}</Text>
+        </Pressable>
 
         {captureUri ? (
           <Pressable
@@ -157,6 +183,7 @@ const styles = StyleSheet.create({
   },
   similarityValue: { color: '#fff', fontSize: 36, fontWeight: '900' },
   similarityLabel: { color: theme.muted, fontSize: 12, fontWeight: '700' },
+  distanceText: { color: theme.softText, fontSize: 12, fontWeight: '600' },
   barTrack: {
     height: 10,
     borderRadius: 999,
@@ -191,6 +218,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  secondaryButtonDisabled: { opacity: 0.55 },
+  captureButtonPressed: { opacity: 0.92 },
   secondaryButtonText: { color: '#fff', fontWeight: '800', fontSize: 15 },
   homeButton: {
     marginTop: 8,

@@ -13,14 +13,18 @@ import {
 import { useFocusEffect } from '@react-navigation/native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
-import { deleteColor, fetchColors, type DbColor } from '../services/colorsApi';
+import {
+  deleteSavedColor,
+  listSavedColors,
+  type SavedColor,
+} from '../services/savedColorsService';
 import { theme } from '../utils/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ColorList'>;
 
 export function ColorListScreen({ navigation }: Props) {
   const insets = useSafeAreaInsets();
-  const [items, setItems] = useState<DbColor[]>([]);
+  const [items, setItems] = useState<SavedColor[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -30,11 +34,10 @@ export function ColorListScreen({ navigation }: Props) {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError(null);
-    const res = await fetchColors();
+    const data = await listSavedColors();
     if (isRefresh) setRefreshing(false);
     else setLoading(false);
-    if (res.ok) setItems(res.data);
-    else setError(res.message);
+    setItems(data);
   }, []);
 
   useFocusEffect(
@@ -47,7 +50,7 @@ export function ColorListScreen({ navigation }: Props) {
     void load(true);
   }, [load]);
 
-  const confirmDelete = (item: DbColor) => {
+  const confirmDelete = (item: SavedColor) => {
     Alert.alert('Delete color', `Remove “${item.name}” from your list?`, [
       { text: 'Cancel', style: 'cancel' },
       {
@@ -60,12 +63,12 @@ export function ColorListScreen({ navigation }: Props) {
 
   const doDelete = async (id: number) => {
     setDeletingId(id);
-    const res = await deleteColor(id);
+    const ok = await deleteSavedColor(id);
     setDeletingId(null);
-    if (res.ok) {
+    if (ok) {
       setItems((prev) => prev.filter((c) => c.id !== id));
     } else {
-      Alert.alert('Delete failed', res.message);
+      Alert.alert('Delete failed', 'Could not delete the selected color.');
     }
   };
 
