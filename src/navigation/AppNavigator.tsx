@@ -5,6 +5,7 @@ import { CameraScreen } from '../screens/CameraScreen';
 import { ColorPickerScreen } from '../screens/ColorPickerScreen';
 import { DominantColorScreen } from '../screens/DominantColorScreen';
 import { ResultScreen } from '../screens/ResultScreen';
+import { SavePhotoCaptureScreen } from '../screens/SavePhotoCaptureScreen';
 import type { RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
@@ -21,6 +22,7 @@ export function AppNavigator() {
       <Stack.Screen name="DominantColor" component={DominantColorScreen} />
       <Stack.Screen name="ColorPicker" component={ColorPickerScreen} />
       <Stack.Screen name="Result" component={ResultScreen} />
+      <Stack.Screen name="SavePhotoCapture" component={SavePhotoCaptureScreen} />
     </Stack.Navigator>
   );
 }

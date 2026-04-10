@@ -17,4 +17,8 @@ export type RootStackParamList = {
   Result: {
     selectedColor: Color;
   };
+  SavePhotoCapture: {
+    uri: string;
+    sampledHex?: string;
+  };
 };

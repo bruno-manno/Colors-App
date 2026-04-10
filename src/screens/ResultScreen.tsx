@@ -1,5 +1,5 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Pressable,
@@ -29,6 +29,7 @@ export function ResultScreen({ route, navigation }: Props) {
   const [match, setMatch] = useState<BestColorMatch | null>(null);
 
   const queryHex = selectedColor.hex ?? rgbToHex(selectedColor);
+  const captureUri = useMemo(() => sessionService.getSession().capturedPhoto?.uri, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -101,6 +102,17 @@ export function ResultScreen({ route, navigation }: Props) {
           <Text style={styles.emptyText}>No match could be computed.</Text>
         )}
 
+        {captureUri ? (
+          <Pressable
+            onPress={() =>
+              navigation.navigate('SavePhotoCapture', { uri: captureUri, sampledHex: queryHex })
+            }
+            style={styles.secondaryButton}
+          >
+            <Text style={styles.secondaryButtonText}>Log photo to server…</Text>
+          </Pressable>
+        ) : null}
+
         <Pressable
           onPress={() => {
             sessionService.reset();
@@ -169,6 +181,17 @@ const styles = StyleSheet.create({
   columnTitle: { color: theme.softText, fontSize: 13, fontWeight: '800' },
   hexVal: { color: '#fff', fontSize: 15, fontWeight: '800' },
   emptyText: { color: theme.muted, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  secondaryButton: {
+    marginTop: 8,
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  secondaryButtonText: { color: '#fff', fontWeight: '800', fontSize: 15 },
   homeButton: {
     marginTop: 8,
     minHeight: 52,

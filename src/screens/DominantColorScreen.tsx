@@ -139,6 +139,17 @@ export function DominantColorScreen({ route, navigation }: Props) {
                 <Text style={styles.saveBtnText}>Save color</Text>
               )}
             </Pressable>
+            <Pressable
+              onPress={() => navigation.navigate('SavePhotoCapture', { uri, sampledHex: hex })}
+              disabled={saving}
+              style={({ pressed }) => [
+                styles.logPhotoBtn,
+                saving ? styles.logPhotoBtnDisabled : null,
+                pressed && !saving ? styles.logPhotoBtnPressed : null,
+              ]}
+            >
+              <Text style={styles.logPhotoBtnText}>Log photo to server…</Text>
+            </Pressable>
           </>
         ) : null}
       </View>
@@ -237,4 +248,16 @@ const styles = StyleSheet.create({
   saveBtnDisabled: { opacity: 0.5 },
   saveBtnPressed: { opacity: 0.92 },
   saveBtnText: { color: '#000', fontSize: 17, fontWeight: '900' },
+  logPhotoBtn: {
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.16)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  logPhotoBtnDisabled: { opacity: 0.45 },
+  logPhotoBtnPressed: { opacity: 0.92 },
+  logPhotoBtnText: { color: '#fff', fontSize: 15, fontWeight: '800' },
 });
