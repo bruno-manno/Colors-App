@@ -53,6 +53,7 @@ export function ResultScreen({ route, navigation }: Props) {
   }, [selectedColor, queryHex]);
 
   const similarityPct = match ? Math.max(0, Math.min(100, Math.round(match.similarity * 100))) : 0;
+  const deltaEText = match ? match.distance.toFixed(2) : '—';
   const matchedHex =
     match?.matchedColor.hex ??
     (match?.matchedColor ? rgbToHex(match.matchedColor) : '#000000');
@@ -79,7 +80,8 @@ export function ResultScreen({ route, navigation }: Props) {
           <>
             <View style={styles.similarityBlock}>
               <Text style={styles.similarityValue}>{`${similarityPct}%`}</Text>
-              <Text style={styles.similarityLabel}>similarity (RGB distance)</Text>
+              <Text style={styles.similarityLabel}>similarity (perceptual ΔE)</Text>
+              <Text style={styles.distanceText}>{`ΔE: ${deltaEText} • ${match.label}`}</Text>
               <View style={styles.barTrack}>
                 <View style={[styles.barFill, { width: `${similarityPct}%` }]} />
               </View>
@@ -157,6 +159,7 @@ const styles = StyleSheet.create({
   },
   similarityValue: { color: '#fff', fontSize: 36, fontWeight: '900' },
   similarityLabel: { color: theme.muted, fontSize: 12, fontWeight: '700' },
+  distanceText: { color: theme.softText, fontSize: 12, fontWeight: '600' },
   barTrack: {
     height: 10,
     borderRadius: 999,

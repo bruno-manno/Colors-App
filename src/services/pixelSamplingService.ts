@@ -11,6 +11,38 @@ export interface DownscaledBitmap {
   rgba: Uint8Array;
 }
 
+export interface RegionSamplingStats {
+  totalPixels: number;
+  keptPixels: number;
+  trimmedPixels: number;
+}
+
+const DEFAULT_TRIM_RATIO = 0.1;
+
+function srgbToLinear(byte: number): number {
+  const c = byte / 255;
+  if (c <= 0.04045) return c / 12.92;
+  return Math.pow((c + 0.055) / 1.055, 2.4);
+}
+
+function linearToSrgbByte(linear: number): number {
+  const clamped = Math.min(1, Math.max(0, linear));
+  const srgb =
+    clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
+  return Math.round(Math.min(255, Math.max(0, srgb * 255)));
+}
+
+function trimmedMeanLinear(values: number[], trimRatio: number): { mean: number; kept: number } {
+  if (values.length === 0) return { mean: 0, kept: 0 };
+  const sorted = [...values].sort((a, b) => a - b);
+  const trimPerSide = Math.floor(sorted.length * trimRatio);
+  const start = Math.min(trimPerSide, sorted.length - 1);
+  const end = Math.max(start + 1, sorted.length - trimPerSide);
+  const kept = sorted.slice(start, end);
+  const sum = kept.reduce((acc, n) => acc + n, 0);
+  return { mean: sum / kept.length, kept: kept.length };
+}
+
 function base64ToArrayBuffer(base64: string): ArrayBuffer {
   // In React Native, `atob` is not guaranteed to exist (Hermes/platform differences).
   // `base64-js` is small, reliable, and works across Expo/RN environments.
@@ -57,20 +89,6 @@ export function sampleBitmapPixel(
   const startY = Math.max(0, yy - radius);
   const endY = Math.min(bitmap.height - 1, yy + radius);
 
-  // Gamma-correct averaging: sRGB -> linearRGB -> average -> sRGB
-  const srgbToLinear = (byte: number): number => {
-    const c = byte / 255;
-    if (c <= 0.04045) return c / 12.92;
-    return Math.pow((c + 0.055) / 1.055, 2.4);
-  };
-
-  const linearToSrgbByte = (linear: number): number => {
-    const clamped = Math.min(1, Math.max(0, linear));
-    const srgb =
-      clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
-    return Math.round(Math.min(255, Math.max(0, srgb * 255)));
-  };
-
   let sumR = 0; // linear RGB
   let sumG = 0; // linear RGB
   let sumB = 0; // linear RGB
@@ -107,9 +125,11 @@ export function sampleBitmapRegion(
   x: number,
   y: number,
   areaSize: number = 7,
+  trimRatio: number = DEFAULT_TRIM_RATIO,
 ): {
   rgb: Rgb;
   uniformity: ColorUniformityResult;
+  stats: RegionSamplingStats;
 } {
   const xx = clampInt(x, 0, bitmap.width - 1);
   const yy = clampInt(y, 0, bitmap.height - 1);
@@ -122,25 +142,9 @@ export function sampleBitmapRegion(
   const startY = Math.max(0, yy - radius);
   const endY = Math.min(bitmap.height - 1, yy + radius);
 
-  // Gamma-correct averaging (same logic as `sampleBitmapPixel`),
-  // plus we keep all per-pixel LAB inputs for the uniformity analysis.
-  const srgbToLinear = (byte: number): number => {
-    const c = byte / 255;
-    if (c <= 0.04045) return c / 12.92;
-    return Math.pow((c + 0.055) / 1.055, 2.4);
-  };
-
-  const linearToSrgbByte = (linear: number): number => {
-    const clamped = Math.min(1, Math.max(0, linear));
-    const srgb =
-      clamped <= 0.0031308 ? 12.92 * clamped : 1.055 * Math.pow(clamped, 1 / 2.4) - 0.055;
-    return Math.round(Math.min(255, Math.max(0, srgb * 255)));
-  };
-
-  let sumR = 0;
-  let sumG = 0;
-  let sumB = 0;
-  let count = 0;
+  const linearR: number[] = [];
+  const linearG: number[] = [];
+  const linearB: number[] = [];
 
   const regionPixels: Rgb[] = [];
 
@@ -152,26 +156,31 @@ export function sampleBitmapRegion(
       const b = bitmap.rgba[idx + 2];
 
       regionPixels.push({ r, g, b });
-
-      sumR += srgbToLinear(r);
-      sumG += srgbToLinear(g);
-      sumB += srgbToLinear(b);
-      count += 1;
+      linearR.push(srgbToLinear(r));
+      linearG.push(srgbToLinear(g));
+      linearB.push(srgbToLinear(b));
     }
   }
 
-  if (count === 0) {
+  const totalPixels = regionPixels.length;
+  if (totalPixels === 0) {
     const idx = (yy * bitmap.width + xx) * 4;
     const r = bitmap.rgba[idx];
     const g = bitmap.rgba[idx + 1];
     const b = bitmap.rgba[idx + 2];
     const uniformity = computeColorUniformity([{ r, g, b }]);
-    return { rgb: { r, g, b }, uniformity };
+    return {
+      rgb: { r, g, b },
+      uniformity,
+      stats: { totalPixels: 1, keptPixels: 1, trimmedPixels: 0 },
+    };
   }
 
-  const meanR = sumR / count;
-  const meanG = sumG / count;
-  const meanB = sumB / count;
+  const trim = Math.min(Math.max(trimRatio, 0), 0.4);
+  const { mean: meanR, kept: keptR } = trimmedMeanLinear(linearR, trim);
+  const { mean: meanG, kept: keptG } = trimmedMeanLinear(linearG, trim);
+  const { mean: meanB, kept: keptB } = trimmedMeanLinear(linearB, trim);
+  const keptPixels = Math.min(keptR, keptG, keptB);
 
   const rgb = {
     r: linearToSrgbByte(meanR),
@@ -181,6 +190,13 @@ export function sampleBitmapRegion(
 
   const uniformity = computeColorUniformity(regionPixels);
 
-  return { rgb, uniformity };
+  return {
+    rgb,
+    uniformity,
+    stats: {
+      totalPixels,
+      keptPixels,
+      trimmedPixels: Math.max(0, totalPixels - keptPixels),
+    },
+  };
 }
-

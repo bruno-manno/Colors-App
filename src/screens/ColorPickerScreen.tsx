@@ -14,6 +14,7 @@ import { Magnifier } from '../components/Magnifier';
 import type { RootStackParamList } from '../navigation/types';
 import {
   createDownscaledBitmap,
+  type RegionSamplingStats,
   sampleBitmapRegion,
   type DownscaledBitmap,
 } from '../services/pixelSamplingService';
@@ -39,6 +40,7 @@ export function ColorPickerScreen({ route, navigation }: Props) {
   const [touchPos, setTouchPos] = useState<{ x: number; y: number } | null>(null);
   const [bitmapCenter, setBitmapCenter] = useState<{ bx: number; by: number } | null>(null);
   const [selectedColor, setSelectedColor] = useState<Color | null>(null);
+  const [samplingStats, setSamplingStats] = useState<RegionSamplingStats | null>(null);
   const [dragging, setDragging] = useState(false);
   const initializedRef = useRef(false);
 
@@ -82,8 +84,9 @@ export function ColorPickerScreen({ route, navigation }: Props) {
         bitmap.height,
       );
       if (!p) return;
-      const { rgb } = sampleBitmapRegion(bitmap, p.bx, p.by, 7);
+      const { rgb, stats } = sampleBitmapRegion(bitmap, p.bx, p.by, 9, 0.12);
       setSelectedColor({ ...rgb, hex: rgbToHex(rgb) });
+      setSamplingStats(stats);
       setTouchPos({ x, y });
       setBitmapCenter({ bx: p.bx, by: p.by });
     },
@@ -181,6 +184,11 @@ export function ColorPickerScreen({ route, navigation }: Props) {
         <Text style={styles.hint}>
           {dragging ? 'Drag to adjust. Release to keep the sample.' : 'Drag on the photo to move the loupe.'}
         </Text>
+        {samplingStats ? (
+          <Text style={styles.samplingMeta}>
+            {`Region filter: ${samplingStats.keptPixels}/${samplingStats.totalPixels} pixels kept`}
+          </Text>
+        ) : null}
         <View style={styles.previewRow}>
           <View style={[styles.previewSwatch, { backgroundColor: canConfirm ? hexDisplay : '#333' }]} />
           <View style={styles.previewMeta}>
@@ -280,6 +288,13 @@ const styles = StyleSheet.create({
     fontSize: 13,
     fontWeight: '600',
     textAlign: 'center',
+  },
+  samplingMeta: {
+    color: theme.softText,
+    fontSize: 11,
+    fontWeight: '600',
+    textAlign: 'center',
+    marginTop: -4,
   },
   previewRow: {
     flexDirection: 'row',
