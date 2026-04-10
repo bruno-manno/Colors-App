@@ -24,7 +24,11 @@ export function HomeScreen({ navigation }: Props) {
 
   const startCameraFlow = () => {
     sessionService.reset();
-    navigation.navigate('Camera');
+    navigation.navigate('Camera', { intent: 'compare' });
+  };
+
+  const openSavedColors = () => {
+    navigation.navigate('ColorList');
   };
 
   const openDemoPhoto = () => {
@@ -88,6 +92,16 @@ export function HomeScreen({ navigation }: Props) {
       <View style={styles.brandMark} />
       <Text style={styles.title}>Aduro Colors</Text>
       <Text style={styles.subtitle}>Pick a color from one photo and match it to a palette</Text>
+
+      <Pressable
+        accessibilityRole="button"
+        disabled={busy}
+        onPress={openSavedColors}
+        style={styles.tertiaryButton}
+      >
+        <Text style={styles.tertiaryButtonText}>My saved colors</Text>
+        <Text style={styles.tertiarySub}>List, capture, and save to your database</Text>
+      </Pressable>
 
       <Pressable
         accessibilityRole="button"
@@ -165,6 +179,23 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
+  tertiaryButton: {
+    marginTop: 8,
+    minHeight: 52,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.22)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    paddingHorizontal: 20,
+    paddingVertical: 12,
+    width: '100%',
+    maxWidth: 420,
+    gap: 4,
+  },
+  tertiaryButtonText: { color: '#fff', fontSize: 16, fontWeight: '800' },
+  tertiarySub: { color: '#888', fontSize: 12, fontWeight: '600' },
   primaryButton: {
     marginTop: 8,
     minHeight: 56,

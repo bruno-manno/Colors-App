@@ -1,7 +1,9 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { HomeScreen } from '../screens/HomeScreen';
+import { ColorListScreen } from '../screens/ColorListScreen';
 import { CameraScreen } from '../screens/CameraScreen';
 import { ColorPickerScreen } from '../screens/ColorPickerScreen';
+import { DominantColorScreen } from '../screens/DominantColorScreen';
 import { ResultScreen } from '../screens/ResultScreen';
 import type { RootStackParamList } from './types';
 
@@ -14,7 +16,9 @@ export function AppNavigator() {
       screenOptions={{ headerShown: false, animation: 'slide_from_right' }}
     >
       <Stack.Screen name="Home" component={HomeScreen} />
+      <Stack.Screen name="ColorList" component={ColorListScreen} />
       <Stack.Screen name="Camera" component={CameraScreen} />
+      <Stack.Screen name="DominantColor" component={DominantColorScreen} />
       <Stack.Screen name="ColorPicker" component={ColorPickerScreen} />
       <Stack.Screen name="Result" component={ResultScreen} />
     </Stack.Navigator>

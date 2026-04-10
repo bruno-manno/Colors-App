@@ -1,0 +1,240 @@
+import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import { useEffect, useState } from 'react';
+import {
+  ActivityIndicator,
+  Alert,
+  Image,
+  Pressable,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import type { RootStackParamList } from '../navigation/types';
+import { createDownscaledBitmap } from '../services/pixelSamplingService';
+import { createColor } from '../services/colorsApi';
+import type { Rgb } from '../types/color';
+import { rgbToHex } from '../utils/color';
+import { suggestColorName } from '../utils/colorNameSuggestion';
+import { getDominantRgb } from '../utils/dominantColor';
+import { theme } from '../utils/theme';
+
+const TARGET_DOWNSCALE = 256;
+
+type Props = NativeStackScreenProps<RootStackParamList, 'DominantColor'>;
+
+export function DominantColorScreen({ route, navigation }: Props) {
+  const { uri } = route.params;
+  const insets = useSafeAreaInsets();
+  const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const [dominantRgb, setDominantRgb] = useState<Rgb | null>(null);
+  const [hex, setHex] = useState('');
+  const [name, setName] = useState('');
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    let cancelled = false;
+    setStatus('loading');
+    createDownscaledBitmap(uri, TARGET_DOWNSCALE)
+      .then((bitmap) => {
+        if (cancelled) return;
+        const rgb = getDominantRgb(bitmap);
+        const h = rgbToHex(rgb);
+        const suggested = suggestColorName(rgb);
+        setDominantRgb(rgb);
+        setHex(h);
+        setName(suggested);
+        setStatus('ready');
+      })
+      .catch(() => {
+        if (!cancelled) setStatus('error');
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [uri]);
+
+  const onSave = async () => {
+    if (!dominantRgb || saving) return;
+    const finalName = name.trim() || suggestColorName(dominantRgb);
+    setSaving(true);
+    const res = await createColor({ name: finalName, hex });
+    setSaving(false);
+    if (res.ok) {
+      navigation.navigate('ColorList');
+      return;
+    }
+    if (res.status === 409) {
+      Alert.alert('Duplicate', res.message);
+      return;
+    }
+    Alert.alert('Save failed', res.message);
+  };
+
+  return (
+    <View style={styles.root}>
+      <View style={[styles.topBar, { paddingTop: 8 + insets.top }]}>
+        <Pressable onPress={() => navigation.goBack()} hitSlop={12} style={styles.backPill}>
+          <Text style={styles.backText}>Back</Text>
+        </Pressable>
+        <Text style={styles.title}>Save color</Text>
+        <View style={styles.backPlaceholder} />
+      </View>
+
+      <View style={styles.previewWrap}>
+        <Image
+          source={{ uri }}
+          style={styles.previewImage}
+          resizeMode="contain"
+        />
+        {status === 'loading' ? (
+          <View style={styles.statusOverlay}>
+            <ActivityIndicator color="#fff" size="large" />
+            <Text style={styles.statusText}>Detecting dominant color…</Text>
+          </View>
+        ) : null}
+        {status === 'error' ? (
+          <View style={styles.statusOverlay}>
+            <Text style={styles.errorText}>Could not analyze this image.</Text>
+            <Pressable onPress={() => navigation.goBack()} style={styles.retryButton}>
+              <Text style={styles.retryButtonText}>Go back</Text>
+            </Pressable>
+          </View>
+        ) : null}
+      </View>
+
+      <View style={[styles.panel, { paddingBottom: 12 + insets.bottom }]}>
+        {status === 'ready' ? (
+          <>
+            <View style={styles.previewRow}>
+              <View style={[styles.swatch, { backgroundColor: hex }]} />
+              <View style={styles.previewMeta}>
+                <Text style={styles.previewLabel}>Detected</Text>
+                <Text style={styles.previewHex}>{hex}</Text>
+              </View>
+            </View>
+            <Text style={styles.inputLabel}>Name (optional)</Text>
+            <TextInput
+              value={name}
+              onChangeText={setName}
+              placeholder="Color name"
+              placeholderTextColor={theme.muted}
+              style={styles.input}
+              autoCapitalize="words"
+              editable={!saving}
+            />
+            <Pressable
+              onPress={() => void onSave()}
+              disabled={saving}
+              style={({ pressed }) => [
+                styles.saveBtn,
+                saving ? styles.saveBtnDisabled : null,
+                pressed && !saving ? styles.saveBtnPressed : null,
+              ]}
+            >
+              {saving ? (
+                <ActivityIndicator color="#000" />
+              ) : (
+                <Text style={styles.saveBtnText}>Save color</Text>
+              )}
+            </Pressable>
+          </>
+        ) : null}
+      </View>
+    </View>
+  );
+}
+
+const styles = StyleSheet.create({
+  root: { flex: 1, backgroundColor: theme.bg },
+  topBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    paddingHorizontal: 12,
+    paddingBottom: 8,
+  },
+  backPill: {
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(255,255,255,0.1)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    minWidth: 72,
+    alignItems: 'center',
+  },
+  backPlaceholder: { minWidth: 72 },
+  backText: { color: '#fff', fontWeight: '800', fontSize: 14 },
+  title: { color: '#fff', fontWeight: '900', fontSize: 16 },
+  previewWrap: {
+    flex: 1,
+    backgroundColor: '#050505',
+    overflow: 'hidden',
+  },
+  previewImage: { flex: 1, width: '100%' },
+  statusOverlay: {
+    ...StyleSheet.absoluteFillObject,
+    backgroundColor: 'rgba(0,0,0,0.72)',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 14,
+    padding: 20,
+  },
+  statusText: { color: '#fff', fontSize: 14, fontWeight: '600' },
+  errorText: { color: '#ffb4b4', fontSize: 15, fontWeight: '600', textAlign: 'center' },
+  retryButton: {
+    paddingHorizontal: 22,
+    paddingVertical: 12,
+    borderRadius: 12,
+    backgroundColor: '#fff',
+  },
+  retryButtonText: { color: '#000', fontWeight: '800', fontSize: 15 },
+  panel: {
+    paddingHorizontal: 20,
+    paddingTop: 16,
+    gap: 12,
+    borderTopWidth: 1,
+    borderTopColor: theme.cardBorder,
+    backgroundColor: theme.panel,
+  },
+  previewRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 14,
+  },
+  swatch: {
+    width: 52,
+    height: 52,
+    borderRadius: 14,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+  },
+  previewMeta: { flex: 1, gap: 2 },
+  previewLabel: { color: theme.softText, fontSize: 12, fontWeight: '800' },
+  previewHex: { color: theme.text, fontSize: 20, fontWeight: '900' },
+  inputLabel: { color: theme.muted, fontSize: 12, fontWeight: '700' },
+  input: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: theme.text,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  saveBtn: {
+    minHeight: 52,
+    borderRadius: 14,
+    backgroundColor: '#fff',
+    alignItems: 'center',
+    justifyContent: 'center',
+    marginTop: 4,
+  },
+  saveBtnDisabled: { opacity: 0.5 },
+  saveBtnPressed: { opacity: 0.92 },
+  saveBtnText: { color: '#000', fontSize: 17, fontWeight: '900' },
+});

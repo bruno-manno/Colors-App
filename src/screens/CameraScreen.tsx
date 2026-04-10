@@ -20,7 +20,8 @@ import { sessionService } from '../services/sessionService';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Camera'>;
 
-export function CameraScreen({ navigation }: Props) {
+export function CameraScreen({ route, navigation }: Props) {
+  const intent = route.params?.intent ?? 'compare';
   const cameraRef = useRef<CameraView>(null);
   const { granted, requestPermission, canAskAgain } = useCameraPermission();
   const [capturing, setCapturing] = useState(false);
@@ -52,11 +53,13 @@ export function CameraScreen({ navigation }: Props) {
     try {
       const photo = await takePhoto(cameraRef, { shutterSound: captureSoundEnabled });
       sessionService.setCapturedPhoto(photo);
-      navigation.navigate('ColorPicker', {
-        uri: photo.uri,
-        width: Math.max(1, photo.width),
-        height: Math.max(1, photo.height),
-      });
+      const w = Math.max(1, photo.width);
+      const h = Math.max(1, photo.height);
+      if (intent === 'save') {
+        navigation.navigate('DominantColor', { uri: photo.uri, width: w, height: h });
+      } else {
+        navigation.navigate('ColorPicker', { uri: photo.uri, width: w, height: h });
+      }
     } catch (e) {
       const msg = e instanceof Error ? e.message : 'Could not capture photo';
       setCaptureError(msg);
@@ -120,6 +123,16 @@ export function CameraScreen({ navigation }: Props) {
           onPressIn={onFocusTapIn}
           disabled={!granted || capturing}
         />
+
+        {intent === 'save' ? (
+          <Pressable
+            onPress={() => navigation.goBack()}
+            hitSlop={12}
+            style={[styles.backPillAbs, { top: 12 + insets.top }]}
+          >
+            <Text style={styles.backPillText}>Back</Text>
+          </Pressable>
+        ) : null}
 
         <View style={[styles.topBar, { paddingTop: 12 + insets.top }]}>
           <View style={styles.controlPill}>
@@ -198,6 +211,18 @@ const styles = StyleSheet.create({
     backgroundColor: '#000',
     position: 'relative',
   },
+  backPillAbs: {
+    position: 'absolute',
+    left: 12,
+    zIndex: 20,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderRadius: 12,
+    backgroundColor: 'rgba(0,0,0,0.35)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.10)',
+  },
+  backPillText: { color: '#fff', fontWeight: '800', fontSize: 14 },
   topBar: {
     position: 'absolute',
     left: 0,
