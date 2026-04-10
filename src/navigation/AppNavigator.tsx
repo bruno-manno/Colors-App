@@ -1,14 +1,13 @@
 import { createNativeStackNavigator } from '@react-navigation/native-stack';
 import { HomeScreen } from '../screens/HomeScreen';
 import { CameraScreen } from '../screens/CameraScreen';
-import { AnalysisScreen } from '../screens/AnalysisScreen';
-import { ComparisonScreen } from '../screens/ComparisonScreen';
+import { ColorPickerScreen } from '../screens/ColorPickerScreen';
+import { ResultScreen } from '../screens/ResultScreen';
 import type { RootStackParamList } from './types';
 
 const Stack = createNativeStackNavigator<RootStackParamList>();
 
 export function AppNavigator() {
-  // POC: stack-only flow keeps navigation simple (Camera → Analysis → Comparison).
   return (
     <Stack.Navigator
       initialRouteName="Home"
@@ -16,9 +15,8 @@ export function AppNavigator() {
     >
       <Stack.Screen name="Home" component={HomeScreen} />
       <Stack.Screen name="Camera" component={CameraScreen} />
-      <Stack.Screen name="Analysis" component={AnalysisScreen} />
-      <Stack.Screen name="Comparison" component={ComparisonScreen} />
+      <Stack.Screen name="ColorPicker" component={ColorPickerScreen} />
+      <Stack.Screen name="Result" component={ResultScreen} />
     </Stack.Navigator>
   );
 }
-
