@@ -2,6 +2,7 @@ import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useEffect, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
+  Alert,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -17,6 +18,7 @@ import {
 } from '../services/colorComparisonService';
 import { DatabaseColorSource } from '../services/colorSources/DatabaseColorSource';
 import { ImageColorSource } from '../services/colorSources/ImageColorSource';
+import { saveColor } from '../services/savedColorsService';
 import { rgbToHex } from '../utils/color';
 import { theme } from '../utils/theme';
 
@@ -26,6 +28,7 @@ export function ResultScreen({ route, navigation }: Props) {
   const { selectedColor } = route.params;
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
+  const [saving, setSaving] = useState(false);
   const [match, setMatch] = useState<BestColorMatch | null>(null);
 
   const queryHex = selectedColor.hex ?? rgbToHex(selectedColor);
@@ -103,6 +106,27 @@ export function ResultScreen({ route, navigation }: Props) {
         ) : (
           <Text style={styles.emptyText}>No match could be computed.</Text>
         )}
+
+        <Pressable
+          disabled={saving}
+          onPress={async () => {
+            setSaving(true);
+            const result = await saveColor({
+              color: { ...selectedColor, hex: queryHex },
+              name: match?.matchedColor.name ? `${match.matchedColor.name} (sample)` : undefined,
+            });
+            setSaving(false);
+            if (result.ok) Alert.alert('Saved', `${result.data.hex} was saved locally.`);
+            else Alert.alert('Not saved', result.message);
+          }}
+          style={({ pressed }) => [
+            styles.secondaryButton,
+            pressed ? styles.captureButtonPressed : null,
+            saving ? styles.secondaryButtonDisabled : null,
+          ]}
+        >
+          <Text style={styles.secondaryButtonText}>{saving ? 'Saving…' : 'Save selected color'}</Text>
+        </Pressable>
 
         {captureUri ? (
           <Pressable
@@ -194,6 +218,8 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
+  secondaryButtonDisabled: { opacity: 0.55 },
+  captureButtonPressed: { opacity: 0.92 },
   secondaryButtonText: { color: '#fff', fontWeight: '800', fontSize: 15 },
   homeButton: {
     marginTop: 8,
