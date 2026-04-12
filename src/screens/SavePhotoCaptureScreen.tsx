@@ -58,30 +58,55 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
   }, []);
 
   const onSave = async () => {
-    if (saving) return;
+    console.log('[SavePhotoCapture] onSave: enter', { saving });
+    if (saving) {
+      console.log('[SavePhotoCapture] onSave: exit early — already saving');
+      return;
+    }
     const title = name.trim();
     if (!title) {
+      console.log('[SavePhotoCapture] onSave: exit early — empty title');
       Alert.alert(t('savePhoto.alertNameTitle'), t('savePhoto.alertNameBody'));
       return;
     }
     const user = username.trim() || 'anonymous';
+    console.log('[SavePhotoCapture] onSave: passed validation', {
+      titleLen: title.length,
+      user,
+      uriPrefix: uri.slice(0, 48),
+      sampledHex: sampledHex ?? null,
+    });
     setSaving(true);
     let imageBase64: string;
     try {
+      console.log('[SavePhotoCapture] onSave: before FileSystem.readAsStringAsync');
       imageBase64 = await FileSystem.readAsStringAsync(uri, {
         encoding: FileSystem.EncodingType.Base64,
       });
-    } catch {
+      console.log('[SavePhotoCapture] onSave: after readAsStringAsync', {
+        imageBase64Len: imageBase64?.length ?? 0,
+      });
+    } catch (readErr) {
+      console.log('[SavePhotoCapture] onSave: readAsStringAsync threw', readErr);
       setSaving(false);
       Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadBody'));
       return;
     }
     if (!imageBase64 || imageBase64.length < 32) {
+      console.log('[SavePhotoCapture] onSave: exit — imageBase64 missing or too short', {
+        imageBase64Len: imageBase64?.length ?? 0,
+      });
       setSaving(false);
       Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadEmpty'));
       return;
     }
 
+    console.log('[SavePhotoCapture] onSave: before createPhotoCapture', {
+      mimeType: guessMime(uri),
+      tagsCount: parseTags(tagsText).length,
+      descriptionLen: description.trim().length,
+      imageBase64Len: imageBase64.length,
+    });
     const res = await createPhotoCapture({
       username: user,
       name: title,
@@ -91,8 +116,13 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
       imageBase64,
       sampledHex: sampledHex ?? null,
     });
+    console.log('[SavePhotoCapture] onSave: after createPhotoCapture', {
+      ok: res.ok,
+      ...(res.ok ? {} : { status: res.status, message: res.message }),
+    });
     setSaving(false);
     if (!res.ok) {
+      console.log('[SavePhotoCapture] onSave: showing save-failed alert');
       Alert.alert(t('savePhoto.alertSaveFailedTitle'), res.message);
       return;
     }
