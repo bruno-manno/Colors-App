@@ -2,6 +2,8 @@ import { CameraView, type FlashMode, type FocusMode } from 'expo-camera';
 import { useEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
+import type { TFunction } from 'i18next';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
 import { useCameraPermission } from '../hooks/useCameraPermissions';
@@ -11,7 +13,20 @@ import { sessionService } from '../services/sessionService';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Camera'>;
 
+function flashModeLabel(t: TFunction, mode: 'auto' | 'on' | 'off'): string {
+  if (mode === 'auto') return t('camera.flashAuto');
+  if (mode === 'on') return t('camera.flashOn');
+  return t('camera.flashOff');
+}
+
+function flashModeA11y(t: TFunction, mode: 'auto' | 'on' | 'off'): string {
+  const modeWord =
+    mode === 'auto' ? t('common.flashAuto') : mode === 'on' ? t('common.flashOn') : t('common.flashOff');
+  return t('common.flashSegment', { mode: modeWord });
+}
+
 export function CameraScreen({ route, navigation }: Props) {
+  const { t } = useTranslation();
   const intent = route.params?.intent ?? 'compare';
   const cameraRef = useRef<CameraView>(null);
   const { granted, requestPermission, canAskAgain } = useCameraPermission();
@@ -51,9 +66,9 @@ export function CameraScreen({ route, navigation }: Props) {
         navigation.navigate('ColorPicker', { uri: photo.uri, width: w, height: h });
       }
     } catch (e) {
-      const msg = e instanceof Error ? e.message : 'Could not capture photo';
+      const msg = e instanceof Error ? e.message : t('camera.captureErrorGeneric');
       setCaptureError(msg);
-      Alert.alert('Camera', msg);
+      Alert.alert(t('camera.alertTitle'), msg);
     } finally {
       setCapturing(false);
     }
@@ -78,29 +93,27 @@ export function CameraScreen({ route, navigation }: Props) {
   if (!granted) {
     return (
       <View style={styles.permissionContainer}>
-        <Text style={styles.permissionTitle}>Camera permission needed</Text>
+        <Text style={styles.permissionTitle}>{t('camera.permissionTitle')}</Text>
         <Text style={styles.permissionBody}>
-          {canAskAgain
-            ? 'Allow camera access to capture a photo and pick a color.'
-            : 'Camera access was denied. Enable it in system settings to use this path.'}
+          {canAskAgain ? t('camera.permissionBodyAsk') : t('camera.permissionBodyDenied')}
         </Text>
         {canAskAgain ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Grant camera permission"
+            accessibilityLabel={t('camera.grantPermissionA11y')}
             onPress={() => void requestPermission()}
             style={styles.permissionButton}
           >
-            <Text style={styles.permissionButtonText}>Grant permission</Text>
+            <Text style={styles.permissionButtonText}>{t('camera.grantPermission')}</Text>
           </Pressable>
         ) : (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Open system settings"
+            accessibilityLabel={t('camera.openSettingsA11y')}
             onPress={() => void Linking.openSettings()}
             style={styles.permissionButton}
           >
-            <Text style={styles.permissionButtonText}>Open settings</Text>
+            <Text style={styles.permissionButtonText}>{t('camera.openSettings')}</Text>
           </Pressable>
         )}
       </View>
@@ -120,8 +133,8 @@ export function CameraScreen({ route, navigation }: Props) {
 
         <Pressable
           style={StyleSheet.absoluteFill}
-          accessibilityLabel="Camera preview"
-          accessibilityHint="Tap to focus the camera"
+          accessibilityLabel={t('camera.previewA11y')}
+          accessibilityHint={t('camera.previewHint')}
           onPressIn={onFocusTapIn}
           disabled={!granted || capturing}
         />
@@ -129,18 +142,18 @@ export function CameraScreen({ route, navigation }: Props) {
         {intent === 'save' ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Back"
+            accessibilityLabel={t('common.back')}
             onPress={() => navigation.goBack()}
             hitSlop={12}
             style={[styles.backPillAbs, { top: 12 + insets.top }]}
           >
-            <Text style={styles.backPillText}>Back</Text>
+            <Text style={styles.backPillText}>{t('common.back')}</Text>
           </Pressable>
         ) : null}
 
         <View style={[styles.topBar, { paddingTop: 12 + insets.top }]}>
           <View style={styles.controlPill}>
-            <Text style={styles.controlLabel}>Flash</Text>
+            <Text style={styles.controlLabel}>{t('camera.flashLabel')}</Text>
             <View style={styles.segmented}>
               {(['auto', 'on', 'off'] as const).map((mode) => {
                 const active = mode === flashMode;
@@ -148,7 +161,7 @@ export function CameraScreen({ route, navigation }: Props) {
                   <Pressable
                     key={mode}
                     accessibilityRole="button"
-                    accessibilityLabel={`Flash ${mode === 'auto' ? 'automatic' : mode === 'on' ? 'on' : 'off'}`}
+                    accessibilityLabel={flashModeA11y(t, mode)}
                     onPress={() => setFlashMode(mode)}
                     style={({ pressed }) => [
                       styles.segment,
@@ -157,7 +170,7 @@ export function CameraScreen({ route, navigation }: Props) {
                     ]}
                   >
                     <Text style={[styles.segmentText, active ? styles.segmentTextActive : null]}>
-                      {mode === 'auto' ? 'Auto' : mode === 'on' ? 'On' : 'Off'}
+                      {flashModeLabel(t, mode)}
                     </Text>
                   </Pressable>
                 );
@@ -174,8 +187,8 @@ export function CameraScreen({ route, navigation }: Props) {
           ) : null}
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel={capturing ? 'Capturing photo' : 'Shutter'}
-            accessibilityHint="Captures a photo"
+            accessibilityLabel={capturing ? t('camera.shutterBusyA11y') : t('camera.shutterA11y')}
+            accessibilityHint={t('camera.shutterHint')}
             onPress={() => void onCapture()}
             disabled={capturing}
             style={({ pressed }) => [

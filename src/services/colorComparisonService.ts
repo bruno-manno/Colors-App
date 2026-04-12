@@ -3,28 +3,31 @@ import { deltaE76 } from '../utils/deltaE';
 import { rgbToLab } from '../utils/colorSpaces';
 import type { ColorSource } from './colorSources/ColorSource';
 
+/** Semantic key for ΔE bucket; translate with `comparison.labels.<key>`. */
+export type DeltaELabelKey = 'veryClose' | 'close' | 'near' | 'distant';
+
 export interface BestColorMatch {
   sourceColor: Color;
   matchedColor: Color;
   similarity: number;
   distance: number;
-  label: 'Very close' | 'Close' | 'Near' | 'Distant';
+  label: DeltaELabelKey;
 }
 
 export type RankedColorMatch = BestColorMatch;
 
 export class ColorComparisonService {
-  compare(c1: Color, c2: Color): { similarity: number; distance: number; label: BestColorMatch['label'] } {
+  compare(c1: Color, c2: Color): { similarity: number; distance: number; label: DeltaELabelKey } {
     const distance = deltaE76(rgbToLab(c1), rgbToLab(c2));
     const similarity = Math.max(0, 1 - distance / 100);
     return { similarity, distance, label: this.distanceLabel(distance) };
   }
 
-  private distanceLabel(distance: number): BestColorMatch['label'] {
-    if (distance <= 2) return 'Very close';
-    if (distance <= 6) return 'Close';
-    if (distance <= 12) return 'Near';
-    return 'Distant';
+  private distanceLabel(distance: number): DeltaELabelKey {
+    if (distance <= 2) return 'veryClose';
+    if (distance <= 6) return 'close';
+    if (distance <= 12) return 'near';
+    return 'distant';
   }
 
   async findBestMatch(

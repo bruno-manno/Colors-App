@@ -1,4 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import i18n from '../i18n';
 import type { Color } from '../types/color';
 import { rgbToHex } from '../utils/color';
 
@@ -9,9 +10,19 @@ export interface SavedColor extends Color {
   createdAt: string;
 }
 
+export type SavedColorsListErrorKey = 'savedColors.errors.corrupt' | 'savedColors.errors.unreadable';
+
+export type SavedColorsSaveErrorKey =
+  | SavedColorsListErrorKey
+  | 'savedColors.errors.duplicate';
+
 export type ListSavedColorsResult =
   | { ok: true; items: SavedColor[] }
-  | { ok: false; message: string };
+  | { ok: false; messageKey: SavedColorsListErrorKey };
+
+export type SaveColorResult =
+  | { ok: true; data: SavedColor }
+  | { ok: false; messageKey: SavedColorsSaveErrorKey };
 
 const STORE_FILE = `${FileSystem.documentDirectory ?? ''}saved-colors.json`;
 
@@ -49,18 +60,12 @@ async function readAll(): Promise<ListSavedColorsResult> {
     const raw = await FileSystem.readAsStringAsync(STORE_FILE);
     const parsed = safeParse(raw);
     if (parsed === null) {
-      return {
-        ok: false,
-        message: 'Saved colors could not be read. The file may be damaged.',
-      };
+      return { ok: false, messageKey: 'savedColors.errors.corrupt' };
     }
     const items = parsed.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     return { ok: true, items };
   } catch {
-    return {
-      ok: false,
-      message: 'Could not access saved colors on this device.',
-    };
+    return { ok: false, messageKey: 'savedColors.errors.unreadable' };
   }
 }
 
@@ -75,23 +80,23 @@ export async function listSavedColors(): Promise<ListSavedColorsResult> {
 export async function saveColor(input: {
   color: Color;
   name?: string;
-}): Promise<{ ok: true; data: SavedColor } | { ok: false; message: string }> {
+}): Promise<SaveColorResult> {
   const hex = normalizeHex(input.color.hex ?? rgbToHex(input.color));
   const r = Math.max(0, Math.min(255, Math.round(input.color.r)));
   const g = Math.max(0, Math.min(255, Math.round(input.color.g)));
   const b = Math.max(0, Math.min(255, Math.round(input.color.b)));
 
   const read = await readAll();
-  if (!read.ok) return { ok: false, message: read.message };
+  if (!read.ok) return { ok: false, messageKey: read.messageKey };
   const all = read.items;
   const duplicate = all.find((item) => item.hex.toUpperCase() === hex.toUpperCase());
   if (duplicate) {
-    return { ok: false, message: 'This color is already saved.' };
+    return { ok: false, messageKey: 'savedColors.errors.duplicate' };
   }
 
   const next: SavedColor = {
     id: Date.now(),
-    name: input.name?.trim() || `Color ${hex}`,
+    name: input.name?.trim() || i18n.t('savedColors.defaultName', { hex }),
     hex,
     r,
     g,

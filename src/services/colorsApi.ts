@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { getApiAuthHeaders } from '../config/apiAuth';
 import { getApiBaseUrl } from '../config/env';
 
@@ -50,7 +51,9 @@ export async function createColor(input: {
         status: res.status,
         message: errorMessage(
           body,
-          res.status === 409 ? 'This color already exists' : 'Could not save color',
+          res.status === 409
+            ? i18n.t('api.colorAlreadyExists')
+            : i18n.t('api.couldNotSaveColor'),
         ),
       };
     }
@@ -61,10 +64,10 @@ export async function createColor(input: {
       typeof (body as DbColor).name !== 'string' ||
       typeof (body as DbColor).hex !== 'string'
     ) {
-      return { ok: false, status: res.status, message: 'Invalid response from server' };
+      return { ok: false, status: res.status, message: i18n.t('api.invalidResponse') };
     }
     return { ok: true, data: body as DbColor };
   } catch {
-    return { ok: false, status: 0, message: 'Network error — is the API running?' };
+    return { ok: false, status: 0, message: i18n.t('api.networkError') };
   }
 }

@@ -12,6 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
 import { createPhotoCapture } from '../services/photosApi';
@@ -36,6 +37,7 @@ function parseTags(raw: string): string[] {
 }
 
 export function SavePhotoCaptureScreen({ route, navigation }: Props) {
+  const { t } = useTranslation();
   const { uri, sampledHex } = route.params;
   const insets = useSafeAreaInsets();
   const [username, setUsername] = useState('');
@@ -59,7 +61,7 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
     if (saving) return;
     const title = name.trim();
     if (!title) {
-      Alert.alert('Name required', 'Enter a short name for this capture.');
+      Alert.alert(t('savePhoto.alertNameTitle'), t('savePhoto.alertNameBody'));
       return;
     }
     const user = username.trim() || 'anonymous';
@@ -71,12 +73,12 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
       });
     } catch {
       setSaving(false);
-      Alert.alert('Read failed', 'Could not read the image file. Try capturing again.');
+      Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadBody'));
       return;
     }
     if (!imageBase64 || imageBase64.length < 32) {
       setSaving(false);
-      Alert.alert('Read failed', 'The image data looks empty.');
+      Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadEmpty'));
       return;
     }
 
@@ -91,13 +93,13 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
     });
     setSaving(false);
     if (!res.ok) {
-      Alert.alert('Save failed', res.message);
+      Alert.alert(t('savePhoto.alertSaveFailedTitle'), res.message);
       return;
     }
     await saveUsernamePreference(user);
     sessionService.reset();
-    Alert.alert('Saved', 'Your photo was logged on the server.', [
-      { text: 'OK', onPress: () => navigation.navigate('Home') },
+    Alert.alert(t('savePhoto.alertSavedTitle'), t('savePhoto.alertSavedBody'), [
+      { text: t('common.ok'), onPress: () => navigation.navigate('Home') },
     ]);
   };
 
@@ -106,14 +108,14 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
       <View style={[styles.topBar, { paddingTop: 8 + insets.top }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common.back')}
           onPress={() => navigation.goBack()}
           hitSlop={12}
           style={styles.backPill}
         >
-          <Text style={styles.backText}>Back</Text>
+          <Text style={styles.backText}>{t('common.back')}</Text>
         </Pressable>
-        <Text style={styles.title}>Log photo</Text>
+        <Text style={styles.title}>{t('savePhoto.title')}</Text>
         <View style={styles.backPlaceholder} />
       </View>
 
@@ -128,57 +130,55 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
         {sampledHex ? (
           <View style={styles.hexRow}>
             <View style={[styles.hexSwatch, { backgroundColor: sampledHex }]} />
-            <Text style={styles.hexLabel}>Sampled {sampledHex}</Text>
+            <Text style={styles.hexLabel}>{t('savePhoto.sampledHex', { hex: sampledHex })}</Text>
           </View>
         ) : null}
 
-        <Text style={styles.label}>Username</Text>
+        <Text style={styles.label}>{t('savePhoto.username')}</Text>
         <TextInput
           value={username}
           onChangeText={setUsername}
-          placeholder="Who is logging this?"
+          placeholder={t('savePhoto.usernamePlaceholder')}
           placeholderTextColor={theme.muted}
           style={styles.input}
           autoCapitalize="none"
           autoCorrect={false}
         />
 
-        <Text style={styles.label}>Name</Text>
+        <Text style={styles.label}>{t('savePhoto.name')}</Text>
         <TextInput
           value={name}
           onChangeText={setName}
-          placeholder="Short title"
+          placeholder={t('savePhoto.namePlaceholder')}
           placeholderTextColor={theme.muted}
           style={styles.input}
         />
 
-        <Text style={styles.label}>Description</Text>
+        <Text style={styles.label}>{t('savePhoto.description')}</Text>
         <TextInput
           value={description}
           onChangeText={setDescription}
-          placeholder="Optional notes"
+          placeholder={t('savePhoto.descriptionPlaceholder')}
           placeholderTextColor={theme.muted}
           style={[styles.input, styles.inputMultiline]}
           multiline
         />
 
-        <Text style={styles.label}>Tags</Text>
+        <Text style={styles.label}>{t('savePhoto.tags')}</Text>
         <TextInput
           value={tagsText}
           onChangeText={setTagsText}
-          placeholder="comma separated, e.g. wall, interior, beige"
+          placeholder={t('savePhoto.tagsPlaceholder')}
           placeholderTextColor={theme.muted}
           style={styles.input}
           autoCapitalize="none"
         />
 
-        <Text style={styles.hint}>
-          The server stores the image bytes, metadata, sampled color (if any), and a timestamp.
-        </Text>
+        <Text style={styles.hint}>{t('savePhoto.hint')}</Text>
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Submit photo log to server"
+          accessibilityLabel={t('savePhoto.submitA11y')}
           onPress={() => void onSave()}
           disabled={saving}
           style={({ pressed }) => [
@@ -190,7 +190,7 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
           {saving ? (
             <ActivityIndicator color="#000" />
           ) : (
-            <Text style={styles.saveButtonText}>Submit to server</Text>
+            <Text style={styles.saveButtonText}>{t('savePhoto.submit')}</Text>
           )}
         </Pressable>
       </ScrollView>

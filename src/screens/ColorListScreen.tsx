@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import { useFocusEffect } from '@react-navigation/native';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
 import {
@@ -23,6 +24,7 @@ import { theme } from '../utils/theme';
 type Props = NativeStackScreenProps<RootStackParamList, 'ColorList'>;
 
 export function ColorListScreen({ navigation }: Props) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState<SavedColor[]>([]);
   const [loading, setLoading] = useState(true);
@@ -38,12 +40,12 @@ export function ColorListScreen({ navigation }: Props) {
     if (isRefresh) setRefreshing(false);
     else setLoading(false);
     if (!result.ok) {
-      setError(result.message);
+      setError(t(result.messageKey));
       setItems([]);
       return;
     }
     setItems(result.items);
-  }, []);
+  }, [t]);
 
   useFocusEffect(
     useCallback(() => {
@@ -56,10 +58,10 @@ export function ColorListScreen({ navigation }: Props) {
   }, [load]);
 
   const confirmDelete = (item: SavedColor) => {
-    Alert.alert('Delete color', `Remove “${item.name}” from your list?`, [
-      { text: 'Cancel', style: 'cancel' },
+    Alert.alert(t('colorList.deleteConfirmTitle'), t('colorList.deleteConfirmMessage', { name: item.name }), [
+      { text: t('common.cancel'), style: 'cancel' },
       {
-        text: 'Delete',
+        text: t('common.delete'),
         style: 'destructive',
         onPress: () => void doDelete(item.id),
       },
@@ -73,7 +75,7 @@ export function ColorListScreen({ navigation }: Props) {
     if (ok) {
       setItems((prev) => prev.filter((c) => c.id !== id));
     } else {
-      Alert.alert('Delete failed', 'Could not delete the selected color.');
+      Alert.alert(t('colorList.deleteFailedTitle'), t('colorList.deleteFailedBody'));
     }
   };
 
@@ -82,14 +84,14 @@ export function ColorListScreen({ navigation }: Props) {
       <View style={styles.topBar}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common.back')}
           onPress={() => navigation.goBack()}
           hitSlop={12}
           style={styles.backPill}
         >
-          <Text style={styles.backText}>Back</Text>
+          <Text style={styles.backText}>{t('common.back')}</Text>
         </Pressable>
-        <Text style={styles.title}>Saved colors</Text>
+        <Text style={styles.title}>{t('colorList.title')}</Text>
         <View style={styles.backPlaceholder} />
       </View>
 
@@ -97,7 +99,7 @@ export function ColorListScreen({ navigation }: Props) {
         {loading && !refreshing ? (
           <View style={styles.centered}>
             <ActivityIndicator color={theme.text} size="large" />
-            <Text style={styles.loadingText}>Loading colors…</Text>
+            <Text style={styles.loadingText}>{t('colorList.loading')}</Text>
           </View>
         ) : null}
 
@@ -106,11 +108,11 @@ export function ColorListScreen({ navigation }: Props) {
             <Text style={styles.errorText}>{error}</Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Retry loading saved colors"
+              accessibilityLabel={t('colorList.retryA11y')}
               onPress={() => void load(false)}
               style={styles.retryButton}
             >
-              <Text style={styles.retryButtonText}>Retry</Text>
+              <Text style={styles.retryButtonText}>{t('common.retry')}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -128,7 +130,7 @@ export function ColorListScreen({ navigation }: Props) {
               <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#fff" />
             }
             ListEmptyComponent={
-              <Text style={styles.emptyText}>No colors yet. Capture one to get started.</Text>
+              <Text style={styles.emptyText}>{t('colorList.empty')}</Text>
             }
             renderItem={({ item }) => (
               <View style={styles.row}>
@@ -141,7 +143,7 @@ export function ColorListScreen({ navigation }: Props) {
                 </View>
                 <Pressable
                   accessibilityRole="button"
-                  accessibilityLabel={`Delete saved color ${item.name}`}
+                  accessibilityLabel={t('colorList.deleteA11y', { name: item.name })}
                   onPress={() => confirmDelete(item)}
                   disabled={deletingId === item.id}
                   style={styles.deleteBtn}
@@ -150,7 +152,7 @@ export function ColorListScreen({ navigation }: Props) {
                   {deletingId === item.id ? (
                     <ActivityIndicator color={theme.muted} size="small" />
                   ) : (
-                    <Text style={styles.deleteBtnText}>Delete</Text>
+                    <Text style={styles.deleteBtnText}>{t('common.delete')}</Text>
                   )}
                 </Pressable>
               </View>
@@ -162,12 +164,12 @@ export function ColorListScreen({ navigation }: Props) {
       <View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Capture color"
-          accessibilityHint="Opens the camera to capture a new color to save"
+          accessibilityLabel={t('colorList.captureColorA11y')}
+          accessibilityHint={t('colorList.captureColorHint')}
           onPress={() => navigation.navigate('Camera', { intent: 'save' })}
           style={({ pressed }) => [styles.captureBtn, pressed ? styles.captureBtnPressed : null]}
         >
-          <Text style={styles.captureBtnText}>Capture color</Text>
+          <Text style={styles.captureBtnText}>{t('colorList.captureColor')}</Text>
         </Pressable>
       </View>
     </View>
