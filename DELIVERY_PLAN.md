@@ -2,6 +2,28 @@
 
 This updated plan reflects the intended product flow and raises the quality bar for region-based sampling and color comparison.
 
+## 0) Implementation status (updated April 12, 2026)
+
+### ✅ Completed so far
+
+- Robust region sampling has started (outlier trimming + representative region averaging).
+- Perceptual comparison (ΔE-based) is in place for nearest-match scoring.
+- Local save/reload persistence for user colors is implemented.
+- Saved colors are now part of DB matching through `DatabaseColorSource`.
+- Result flow now supports saving the selected color directly.
+
+### 🔄 In progress now
+
+- Better user control of region sampling (size controls and UX iteration).
+- Improved comparison output (top alternatives + clearer confidence messaging).
+
+### ⏭️ Next implementation slices
+
+1. Region shape selection (circle/lasso), not only center-radius region.
+2. Saved-colors as an explicit selectable source mode in result flow.
+3. Tests for robust sampling and ranking quality.
+4. Manual QA hardening for edge-lighting scenes and performance.
+
 ## 1) Product flow to deliver (source of truth)
 
 For v1, the app should reliably support this exact flow:

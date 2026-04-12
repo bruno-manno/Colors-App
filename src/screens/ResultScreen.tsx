@@ -15,6 +15,7 @@ import { sessionService } from '../services/sessionService';
 import {
   ColorComparisonService,
   type BestColorMatch,
+  type RankedColorMatch,
 } from '../services/colorComparisonService';
 import { DatabaseColorSource } from '../services/colorSources/DatabaseColorSource';
 import { ImageColorSource } from '../services/colorSources/ImageColorSource';
@@ -30,6 +31,7 @@ export function ResultScreen({ route, navigation }: Props) {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [match, setMatch] = useState<BestColorMatch | null>(null);
+  const [rankedMatches, setRankedMatches] = useState<RankedColorMatch[]>([]);
 
   const queryHex = selectedColor.hex ?? rgbToHex(selectedColor);
   const captureUri = useMemo(() => sessionService.getSession().capturedPhoto?.uri, []);
@@ -40,10 +42,20 @@ export function ResultScreen({ route, navigation }: Props) {
     const run = async () => {
       const service = new ColorComparisonService();
       const withHex = { ...selectedColor, hex: queryHex };
+      const source = new ImageColorSource(withHex);
+      const reference = new DatabaseColorSource();
       const result = await service.findBestMatch(
-        new ImageColorSource(withHex),
-        new DatabaseColorSource(),
+        source,
+        reference,
       );
+      const ranked = await service.findTopMatches(
+        source,
+        reference,
+        5,
+      );
+      if (!cancelled) {
+        setRankedMatches(ranked);
+      }
       if (!cancelled) {
         setMatch(result);
         setLoading(false);
@@ -54,6 +66,8 @@ export function ResultScreen({ route, navigation }: Props) {
       cancelled = true;
     };
   }, [selectedColor, queryHex]);
+  const matchCount = rankedMatches.length;
+  const result = match;
 
   const similarityPct = match ? Math.max(0, Math.min(100, Math.round(match.similarity * 100))) : 0;
   const deltaEText = match ? match.distance.toFixed(2) : '—';
@@ -72,14 +86,14 @@ export function ResultScreen({ route, navigation }: Props) {
     >
       <View style={styles.card}>
         <Text style={styles.headline}>Best match</Text>
-        <Text style={styles.subhead}>Compared to the built-in color set</Text>
+        <Text style={styles.subhead}>{`Compared to saved + built-in colors (${matchCount})`}</Text>
 
         {loading ? (
           <View style={styles.loadingBlock}>
             <ActivityIndicator size="large" color="#fff" />
             <Text style={styles.loadingText}>Comparing colors…</Text>
           </View>
-        ) : match ? (
+        ) : result ? (
           <>
             <View style={styles.similarityBlock}>
               <Text style={styles.similarityValue}>{`${similarityPct}%`}</Text>
@@ -98,10 +112,30 @@ export function ResultScreen({ route, navigation }: Props) {
               </View>
               <View style={styles.column}>
                 <View style={[styles.bigSwatch, { backgroundColor: matchedHex }]} />
-                <Text style={styles.columnTitle}>{match.matchedColor.name ?? 'Match'}</Text>
+                <Text style={styles.columnTitle}>{result.matchedColor.name ?? 'Match'}</Text>
                 <Text style={styles.hexVal}>{matchedHex}</Text>
               </View>
             </View>
+
+            {rankedMatches.length > 1 ? (
+              <View style={styles.rankList}>
+                <Text style={styles.rankTitle}>Top alternatives</Text>
+                {rankedMatches.slice(1).map((entry, idx) => {
+                  const altHex = entry.matchedColor.hex ?? rgbToHex(entry.matchedColor);
+                  const altPct = Math.round(entry.similarity * 100);
+                  return (
+                    <View key={`${entry.matchedColor.name ?? 'match'}-${idx}`} style={styles.rankRow}>
+                      <View style={[styles.rankSwatch, { backgroundColor: altHex }]} />
+                      <View style={styles.rankMeta}>
+                        <Text style={styles.rankName}>{entry.matchedColor.name ?? altHex}</Text>
+                        <Text style={styles.rankHint}>{`${altHex} • ΔE ${entry.distance.toFixed(2)} • ${entry.label}`}</Text>
+                      </View>
+                      <Text style={styles.rankPct}>{`${altPct}%`}</Text>
+                    </View>
+                  );
+                })}
+              </View>
+            ) : null}
           </>
         ) : (
           <Text style={styles.emptyText}>No match could be computed.</Text>
@@ -221,6 +255,31 @@ const styles = StyleSheet.create({
   secondaryButtonDisabled: { opacity: 0.55 },
   captureButtonPressed: { opacity: 0.92 },
   secondaryButtonText: { color: '#fff', fontWeight: '800', fontSize: 15 },
+  rankList: {
+    marginTop: 4,
+    gap: 8,
+  },
+  rankTitle: { color: '#fff', fontSize: 14, fontWeight: '800' },
+  rankRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    borderRadius: 10,
+    backgroundColor: 'rgba(255,255,255,0.05)',
+  },
+  rankSwatch: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+  },
+  rankMeta: { flex: 1 },
+  rankName: { color: '#fff', fontSize: 12, fontWeight: '700' },
+  rankHint: { color: theme.softText, fontSize: 11, fontWeight: '600' },
+  rankPct: { color: '#fff', fontSize: 12, fontWeight: '800' },
   homeButton: {
     marginTop: 8,
     minHeight: 52,

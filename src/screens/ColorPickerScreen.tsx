@@ -26,6 +26,11 @@ import { theme } from '../utils/theme';
 type Props = NativeStackScreenProps<RootStackParamList, 'ColorPicker'>;
 
 const TARGET_DOWNSCALE = 256;
+const REGION_SIZES = [
+  { label: 'S', value: 7 },
+  { label: 'M', value: 11 },
+  { label: 'L', value: 15 },
+] as const;
 
 export function ColorPickerScreen({ route, navigation }: Props) {
   const { uri, width, height } = route.params;
@@ -42,6 +47,7 @@ export function ColorPickerScreen({ route, navigation }: Props) {
   const [selectedColor, setSelectedColor] = useState<Color | null>(null);
   const [samplingStats, setSamplingStats] = useState<RegionSamplingStats | null>(null);
   const [dragging, setDragging] = useState(false);
+  const [regionSize, setRegionSize] = useState<(typeof REGION_SIZES)[number]['value']>(11);
   const initializedRef = useRef(false);
 
   useEffect(() => {
@@ -84,13 +90,13 @@ export function ColorPickerScreen({ route, navigation }: Props) {
         bitmap.height,
       );
       if (!p) return;
-      const { rgb, stats } = sampleBitmapRegion(bitmap, p.bx, p.by, 9, 0.12);
+      const { rgb, stats } = sampleBitmapRegion(bitmap, p.bx, p.by, regionSize, 0.12);
       setSelectedColor({ ...rgb, hex: rgbToHex(rgb) });
       setSamplingStats(stats);
       setTouchPos({ x, y });
       setBitmapCenter({ bx: p.bx, by: p.by });
     },
-    [bitmap, frameSize.w, frameSize.h, safeW, safeH],
+    [bitmap, frameSize.w, frameSize.h, safeW, safeH, regionSize],
   );
 
   useEffect(() => {
@@ -189,6 +195,22 @@ export function ColorPickerScreen({ route, navigation }: Props) {
             {`Region filter: ${samplingStats.keptPixels}/${samplingStats.totalPixels} pixels kept`}
           </Text>
         ) : null}
+        <View style={styles.sizeRow}>
+          {REGION_SIZES.map((entry) => {
+            const active = entry.value === regionSize;
+            return (
+              <Pressable
+                key={entry.label}
+                onPress={() => setRegionSize(entry.value)}
+                style={[styles.sizePill, active ? styles.sizePillActive : null]}
+              >
+                <Text style={[styles.sizePillText, active ? styles.sizePillTextActive : null]}>
+                  {entry.label}
+                </Text>
+              </Pressable>
+            );
+          })}
+        </View>
         <View style={styles.previewRow}>
           <View style={[styles.previewSwatch, { backgroundColor: canConfirm ? hexDisplay : '#333' }]} />
           <View style={styles.previewMeta}>
@@ -296,6 +318,27 @@ const styles = StyleSheet.create({
     textAlign: 'center',
     marginTop: -4,
   },
+  sizeRow: {
+    flexDirection: 'row',
+    justifyContent: 'center',
+    gap: 8,
+  },
+  sizePill: {
+    minWidth: 34,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 999,
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    alignItems: 'center',
+  },
+  sizePillActive: {
+    backgroundColor: '#fff',
+    borderColor: '#fff',
+  },
+  sizePillText: { color: '#fff', fontWeight: '700', fontSize: 12 },
+  sizePillTextActive: { color: '#000' },
   previewRow: {
     flexDirection: 'row',
     alignItems: 'center',
