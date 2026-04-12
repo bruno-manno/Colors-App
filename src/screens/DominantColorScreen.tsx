@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
 import { createDownscaledBitmap } from '../services/pixelSamplingService';
@@ -25,6 +26,7 @@ const TARGET_DOWNSCALE = 256;
 type Props = NativeStackScreenProps<RootStackParamList, 'DominantColor'>;
 
 export function DominantColorScreen({ route, navigation }: Props) {
+  const { t } = useTranslation();
   const { uri } = route.params;
   const insets = useSafeAreaInsets();
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
@@ -66,10 +68,10 @@ export function DominantColorScreen({ route, navigation }: Props) {
       return;
     }
     if (res.status === 409) {
-      Alert.alert('Duplicate', res.message);
+      Alert.alert(t('dominantColor.alertDuplicateTitle'), res.message);
       return;
     }
-    Alert.alert('Save failed', res.message);
+    Alert.alert(t('dominantColor.alertSaveFailedTitle'), res.message);
   };
 
   return (
@@ -77,14 +79,14 @@ export function DominantColorScreen({ route, navigation }: Props) {
       <View style={[styles.topBar, { paddingTop: 8 + insets.top }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common.back')}
           onPress={() => navigation.goBack()}
           hitSlop={12}
           style={styles.backPill}
         >
-          <Text style={styles.backText}>Back</Text>
+          <Text style={styles.backText}>{t('common.back')}</Text>
         </Pressable>
-        <Text style={styles.title}>Save color</Text>
+        <Text style={styles.title}>{t('dominantColor.title')}</Text>
         <View style={styles.backPlaceholder} />
       </View>
 
@@ -97,19 +99,19 @@ export function DominantColorScreen({ route, navigation }: Props) {
         {status === 'loading' ? (
           <View style={styles.statusOverlay}>
             <ActivityIndicator color="#fff" size="large" />
-            <Text style={styles.statusText}>Detecting dominant color…</Text>
+            <Text style={styles.statusText}>{t('dominantColor.detecting')}</Text>
           </View>
         ) : null}
         {status === 'error' ? (
           <View style={styles.statusOverlay}>
-            <Text style={styles.errorText}>Could not analyze this image.</Text>
+            <Text style={styles.errorText}>{t('dominantColor.analyzeError')}</Text>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Go back"
+              accessibilityLabel={t('dominantColor.goBackA11y')}
               onPress={() => navigation.goBack()}
               style={styles.retryButton}
             >
-              <Text style={styles.retryButtonText}>Go back</Text>
+              <Text style={styles.retryButtonText}>{t('dominantColor.goBack')}</Text>
             </Pressable>
           </View>
         ) : null}
@@ -121,15 +123,15 @@ export function DominantColorScreen({ route, navigation }: Props) {
             <View style={styles.previewRow}>
               <View style={[styles.swatch, { backgroundColor: hex }]} />
               <View style={styles.previewMeta}>
-                <Text style={styles.previewLabel}>Detected</Text>
+                <Text style={styles.previewLabel}>{t('dominantColor.detectedLabel')}</Text>
                 <Text style={styles.previewHex}>{hex}</Text>
               </View>
             </View>
-            <Text style={styles.inputLabel}>Name (optional)</Text>
+            <Text style={styles.inputLabel}>{t('dominantColor.nameOptional')}</Text>
             <TextInput
               value={name}
               onChangeText={setName}
-              placeholder="Color name"
+              placeholder={t('dominantColor.namePlaceholder')}
               placeholderTextColor={theme.muted}
               style={styles.input}
               autoCapitalize="words"
@@ -137,7 +139,7 @@ export function DominantColorScreen({ route, navigation }: Props) {
             />
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Save color to server"
+              accessibilityLabel={t('dominantColor.saveColorA11y')}
               onPress={() => void onSave()}
               disabled={saving}
               style={({ pressed }) => [
@@ -149,12 +151,12 @@ export function DominantColorScreen({ route, navigation }: Props) {
               {saving ? (
                 <ActivityIndicator color="#000" />
               ) : (
-                <Text style={styles.saveBtnText}>Save color</Text>
+                <Text style={styles.saveBtnText}>{t('dominantColor.saveColor')}</Text>
               )}
             </Pressable>
             <Pressable
               accessibilityRole="button"
-              accessibilityLabel="Log photo to server"
+              accessibilityLabel={t('dominantColor.logPhotoA11y')}
               onPress={() => navigation.navigate('SavePhotoCapture', { uri, sampledHex: hex })}
               disabled={saving}
               style={({ pressed }) => [
@@ -163,7 +165,7 @@ export function DominantColorScreen({ route, navigation }: Props) {
                 pressed && !saving ? styles.logPhotoBtnPressed : null,
               ]}
             >
-              <Text style={styles.logPhotoBtnText}>Log photo to server…</Text>
+              <Text style={styles.logPhotoBtnText}>{t('dominantColor.logPhoto')}</Text>
             </Pressable>
           </>
         ) : null}

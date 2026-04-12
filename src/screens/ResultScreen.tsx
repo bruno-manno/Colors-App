@@ -9,7 +9,9 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import { translateDeltaELabel } from '../i18n/deltaELabel';
 import type { RootStackParamList } from '../navigation/types';
 import { sessionService } from '../services/sessionService';
 import {
@@ -26,6 +28,7 @@ import { theme } from '../utils/theme';
 type Props = NativeStackScreenProps<RootStackParamList, 'Result'>;
 
 export function ResultScreen({ route, navigation }: Props) {
+  const { t } = useTranslation();
   const { selectedColor } = route.params;
   const insets = useSafeAreaInsets();
   const [loading, setLoading] = useState(true);
@@ -70,7 +73,7 @@ export function ResultScreen({ route, navigation }: Props) {
   const result = match;
 
   const similarityPct = match ? Math.max(0, Math.min(100, Math.round(match.similarity * 100))) : 0;
-  const deltaEText = match ? match.distance.toFixed(2) : '—';
+  const deltaEText = match ? match.distance.toFixed(2) : t('common.emDash');
   const matchedHex =
     match?.matchedColor.hex ??
     (match?.matchedColor ? rgbToHex(match.matchedColor) : '#000000');
@@ -85,20 +88,25 @@ export function ResultScreen({ route, navigation }: Props) {
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.card}>
-        <Text style={styles.headline}>Best match</Text>
-        <Text style={styles.subhead}>{`Compared to saved + built-in colors (${matchCount})`}</Text>
+        <Text style={styles.headline}>{t('result.headline')}</Text>
+        <Text style={styles.subhead}>{t('result.subhead', { count: matchCount })}</Text>
 
         {loading ? (
           <View style={styles.loadingBlock}>
             <ActivityIndicator size="large" color="#fff" />
-            <Text style={styles.loadingText}>Comparing colors…</Text>
+            <Text style={styles.loadingText}>{t('result.loading')}</Text>
           </View>
         ) : result ? (
           <>
             <View style={styles.similarityBlock}>
-              <Text style={styles.similarityValue}>{`${similarityPct}%`}</Text>
-              <Text style={styles.similarityLabel}>similarity (perceptual ΔE)</Text>
-              <Text style={styles.distanceText}>{`ΔE: ${deltaEText} • ${match.label}`}</Text>
+              <Text style={styles.similarityValue}>{t('result.similarityPct', { pct: String(similarityPct) })}</Text>
+              <Text style={styles.similarityLabel}>{t('result.similarityLabel')}</Text>
+              <Text style={styles.distanceText}>
+                {t('result.distanceLine', {
+                  delta: deltaEText,
+                  label: translateDeltaELabel(t, result.label),
+                })}
+              </Text>
               <View style={styles.barTrack}>
                 <View style={[styles.barFill, { width: `${similarityPct}%` }]} />
               </View>
@@ -107,19 +115,21 @@ export function ResultScreen({ route, navigation }: Props) {
             <View style={styles.swatchRow}>
               <View style={styles.column}>
                 <View style={[styles.bigSwatch, { backgroundColor: queryHex }]} />
-                <Text style={styles.columnTitle}>Your color</Text>
+                <Text style={styles.columnTitle}>{t('result.yourColor')}</Text>
                 <Text style={styles.hexVal}>{queryHex}</Text>
               </View>
               <View style={styles.column}>
                 <View style={[styles.bigSwatch, { backgroundColor: matchedHex }]} />
-                <Text style={styles.columnTitle}>{result.matchedColor.name ?? 'Match'}</Text>
+                <Text style={styles.columnTitle}>
+                  {result.matchedColor.name ?? t('result.matchFallback')}
+                </Text>
                 <Text style={styles.hexVal}>{matchedHex}</Text>
               </View>
             </View>
 
             {rankedMatches.length > 1 ? (
               <View style={styles.rankList}>
-                <Text style={styles.rankTitle}>Top alternatives</Text>
+                <Text style={styles.rankTitle}>{t('result.topAlternatives')}</Text>
                 {rankedMatches.slice(1).map((entry, idx) => {
                   const altHex = entry.matchedColor.hex ?? rgbToHex(entry.matchedColor);
                   const altPct = Math.round(entry.similarity * 100);
@@ -128,9 +138,15 @@ export function ResultScreen({ route, navigation }: Props) {
                       <View style={[styles.rankSwatch, { backgroundColor: altHex }]} />
                       <View style={styles.rankMeta}>
                         <Text style={styles.rankName}>{entry.matchedColor.name ?? altHex}</Text>
-                        <Text style={styles.rankHint}>{`${altHex} • ΔE ${entry.distance.toFixed(2)} • ${entry.label}`}</Text>
+                        <Text style={styles.rankHint}>
+                          {t('result.rankHint', {
+                            hex: altHex,
+                            distance: entry.distance.toFixed(2),
+                            label: translateDeltaELabel(t, entry.label),
+                          })}
+                        </Text>
                       </View>
-                      <Text style={styles.rankPct}>{`${altPct}%`}</Text>
+                      <Text style={styles.rankPct}>{t('result.similarityPct', { pct: String(altPct) })}</Text>
                     </View>
                   );
                 })}
@@ -138,22 +154,27 @@ export function ResultScreen({ route, navigation }: Props) {
             ) : null}
           </>
         ) : (
-          <Text style={styles.emptyText}>No match could be computed.</Text>
+          <Text style={styles.emptyText}>{t('result.empty')}</Text>
         )}
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Save selected color on this device"
+          accessibilityLabel={t('result.saveSelectedA11y')}
           disabled={saving}
           onPress={async () => {
             setSaving(true);
-            const result = await saveColor({
+            const saveResult = await saveColor({
               color: { ...selectedColor, hex: queryHex },
-              name: match?.matchedColor.name ? `${match.matchedColor.name} (sample)` : undefined,
+              name: match?.matchedColor.name
+                ? `${match.matchedColor.name}${t('result.saveSampleSuffix')}`
+                : undefined,
             });
             setSaving(false);
-            if (result.ok) Alert.alert('Saved', `${result.data.hex} was saved locally.`);
-            else Alert.alert('Not saved', result.message);
+            if (saveResult.ok) {
+              Alert.alert(t('result.alertSavedTitle'), t('result.alertSavedBody', { hex: saveResult.data.hex }));
+            } else {
+              Alert.alert(t('result.alertNotSavedTitle'), t(saveResult.messageKey));
+            }
           }}
           style={({ pressed }) => [
             styles.secondaryButton,
@@ -161,32 +182,34 @@ export function ResultScreen({ route, navigation }: Props) {
             saving ? styles.secondaryButtonDisabled : null,
           ]}
         >
-          <Text style={styles.secondaryButtonText}>{saving ? 'Saving…' : 'Save selected color'}</Text>
+          <Text style={styles.secondaryButtonText}>
+            {saving ? t('result.saving') : t('result.saveSelected')}
+          </Text>
         </Pressable>
 
         {captureUri ? (
           <Pressable
             accessibilityRole="button"
-            accessibilityLabel="Log photo to server"
+            accessibilityLabel={t('result.logPhotoA11y')}
             onPress={() =>
               navigation.navigate('SavePhotoCapture', { uri: captureUri, sampledHex: queryHex })
             }
             style={styles.secondaryButton}
           >
-            <Text style={styles.secondaryButtonText}>Log photo to server…</Text>
+            <Text style={styles.secondaryButtonText}>{t('result.logPhoto')}</Text>
           </Pressable>
         ) : null}
 
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back to Home"
+          accessibilityLabel={t('result.backHomeA11y')}
           onPress={() => {
             sessionService.reset();
             navigation.navigate('Home');
           }}
           style={styles.homeButton}
         >
-          <Text style={styles.homeButtonText}>Back to Home</Text>
+          <Text style={styles.homeButtonText}>{t('result.backHome')}</Text>
         </Pressable>
       </View>
     </ScrollView>

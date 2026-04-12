@@ -9,6 +9,7 @@ import {
   Text,
   View,
 } from 'react-native';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Magnifier } from '../components/Magnifier';
 import type { RootStackParamList } from '../navigation/types';
@@ -33,6 +34,7 @@ const REGION_SIZES = [
 ] as const;
 
 export function ColorPickerScreen({ route, navigation }: Props) {
+  const { t } = useTranslation();
   const { uri, width, height } = route.params;
   const insets = useSafeAreaInsets();
   const safeW = Math.max(1, width);
@@ -110,7 +112,6 @@ export function ColorPickerScreen({ route, navigation }: Props) {
   useEffect(() => {
     if (!touchPos) return;
     sampleAt(touchPos.x, touchPos.y);
-    // Intentionally omit touchPos: it changes every drag; we only react to region / sample fn changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps -- re-sample when area size (or mapping) changes, not on every pan tick
   }, [regionSize, sampleAt]);
 
@@ -134,22 +135,32 @@ export function ColorPickerScreen({ route, navigation }: Props) {
     [sampleAt, samplerStatus],
   );
 
-  const hexDisplay = selectedColor?.hex ?? '—';
+  const hexDisplay = selectedColor?.hex ?? t('common.emDash');
   const canConfirm = Boolean(selectedColor?.hex);
+
+  const samplingMetaLine =
+    samplingStats &&
+    t('colorPicker.samplingPatch', {
+      w: String(samplingStats.patchWidth),
+      h: String(samplingStats.patchHeight),
+      total: String(samplingStats.totalPixels),
+      kept: String(samplingStats.keptPixels),
+      spread: samplingStats.patchSpreadDeltaE.toFixed(2),
+    });
 
   return (
     <View style={styles.root}>
       <View style={[styles.topBar, { paddingTop: 8 + insets.top }]}>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Back"
+          accessibilityLabel={t('common.back')}
           onPress={() => navigation.goBack()}
           hitSlop={12}
           style={styles.backPill}
         >
-          <Text style={styles.backText}>Back</Text>
+          <Text style={styles.backText}>{t('common.back')}</Text>
         </Pressable>
-        <Text style={styles.title}>Pick a color</Text>
+        <Text style={styles.title}>{t('colorPicker.title')}</Text>
         <View style={styles.backPlaceholder} />
       </View>
 
@@ -181,20 +192,20 @@ export function ColorPickerScreen({ route, navigation }: Props) {
           {samplerStatus === 'loading' ? (
             <View pointerEvents="none" style={styles.statusPill}>
               <ActivityIndicator color="#fff" size="small" />
-              <Text style={styles.statusText}>Preparing image…</Text>
+              <Text style={styles.statusText}>{t('colorPicker.preparing')}</Text>
             </View>
           ) : null}
 
           {samplerStatus === 'error' ? (
             <View style={styles.errorOverlay}>
-              <Text style={styles.errorText}>Could not load this image for sampling.</Text>
+              <Text style={styles.errorText}>{t('colorPicker.loadError')}</Text>
               <Pressable
                 accessibilityRole="button"
-                accessibilityLabel="Retry loading image"
+                accessibilityLabel={t('colorPicker.retryA11y')}
                 onPress={() => setRetryKey((k) => k + 1)}
                 style={styles.retryButton}
               >
-                <Text style={styles.retryButtonText}>Retry</Text>
+                <Text style={styles.retryButtonText}>{t('common.retry')}</Text>
               </Pressable>
             </View>
           ) : null}
@@ -203,16 +214,12 @@ export function ColorPickerScreen({ route, navigation }: Props) {
 
       <View style={[styles.bottomBar, { paddingBottom: 12 + insets.bottom }]}>
         <Text style={styles.hint}>
-          {dragging ? 'Drag to adjust. Release to keep the sample.' : 'Drag on the photo to move the loupe.'}
+          {dragging ? t('colorPicker.hintAdjust') : t('colorPicker.hintDrag')}
         </Text>
-        {samplingStats ? (
+        {samplingStats && samplingMetaLine ? (
           <View style={styles.samplingBlock}>
-            <Text style={styles.samplingMeta}>
-              {`${samplingStats.patchWidth}×${samplingStats.patchHeight} patch: ${samplingStats.totalPixels} px averaged (${samplingStats.keptPixels} kept after trim). Spread ${samplingStats.patchSpreadDeltaE.toFixed(2)} ΔE.`}
-            </Text>
-            <Text style={styles.samplingMetaSecondary}>
-              This trimmed mean is the color sent to Confirm for matching.
-            </Text>
+            <Text style={styles.samplingMeta}>{samplingMetaLine}</Text>
+            <Text style={styles.samplingMetaSecondary}>{t('colorPicker.samplingNote')}</Text>
           </View>
         ) : null}
         <View style={styles.sizeRow}>
@@ -222,7 +229,7 @@ export function ColorPickerScreen({ route, navigation }: Props) {
               <Pressable
                 key={entry.label}
                 accessibilityRole="button"
-                accessibilityLabel={`Sampling patch size ${entry.label}`}
+                accessibilityLabel={t('common.patchSizeA11y', { size: entry.label })}
                 onPress={() => setRegionSize(entry.value)}
                 style={[styles.sizePill, active ? styles.sizePillActive : null]}
               >
@@ -236,14 +243,14 @@ export function ColorPickerScreen({ route, navigation }: Props) {
         <View style={styles.previewRow}>
           <View style={[styles.previewSwatch, { backgroundColor: canConfirm ? hexDisplay : '#333' }]} />
           <View style={styles.previewMeta}>
-            <Text style={styles.previewLabel}>Selected</Text>
+            <Text style={styles.previewLabel}>{t('colorPicker.selectedLabel')}</Text>
             <Text style={styles.previewHex}>{hexDisplay}</Text>
           </View>
         </View>
         <Pressable
           accessibilityRole="button"
-          accessibilityLabel="Confirm color"
-          accessibilityHint="Continues to compare your color to the palette"
+          accessibilityLabel={t('colorPicker.confirmA11y')}
+          accessibilityHint={t('colorPicker.confirmHint')}
           disabled={!canConfirm}
           onPress={() => {
             if (!selectedColor?.hex) return;
@@ -257,7 +264,7 @@ export function ColorPickerScreen({ route, navigation }: Props) {
             pressed && canConfirm ? styles.confirmButtonPressed : null,
           ]}
         >
-          <Text style={styles.confirmButtonText}>Confirm color</Text>
+          <Text style={styles.confirmButtonText}>{t('colorPicker.confirm')}</Text>
         </Pressable>
       </View>
     </View>

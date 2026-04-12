@@ -1,3 +1,4 @@
+import i18n from '../i18n';
 import { getApiAuthHeaders } from '../config/apiAuth';
 import { getApiBaseUrl } from '../config/env';
 
@@ -69,11 +70,11 @@ export async function createPhotoCapture(
       return {
         ok: false,
         status: res.status,
-        message: errorMessage(body, 'Could not save photo'),
+        message: errorMessage(body, i18n.t('api.couldNotSavePhoto')),
       };
     }
     if (!body || typeof body !== 'object') {
-      return { ok: false, status: res.status, message: 'Invalid response from server' };
+      return { ok: false, status: res.status, message: i18n.t('api.invalidResponse') };
     }
     const o = body as Record<string, unknown>;
     if (
@@ -83,7 +84,7 @@ export async function createPhotoCapture(
       !Array.isArray(o.tags) ||
       typeof o.mimeType !== 'string'
     ) {
-      return { ok: false, status: res.status, message: 'Invalid response from server' };
+      return { ok: false, status: res.status, message: i18n.t('api.invalidResponse') };
     }
     const data: PhotoCaptureCreated = {
       id: o.id,
@@ -96,6 +97,6 @@ export async function createPhotoCapture(
     };
     return { ok: true, data };
   } catch {
-    return { ok: false, status: 0, message: 'Network error — is the API running?' };
+    return { ok: false, status: 0, message: i18n.t('api.networkError') };
   }
 }

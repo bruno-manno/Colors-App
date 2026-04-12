@@ -11,6 +11,7 @@ import {
   View,
 } from 'react-native';
 import * as ImagePicker from 'expo-image-picker';
+import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
 import { sessionService } from '../services/sessionService';
@@ -19,6 +20,7 @@ import { theme } from '../utils/theme';
 type Props = NativeStackScreenProps<RootStackParamList, 'Home'>;
 
 export function HomeScreen({ navigation }: Props) {
+  const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [busy, setBusy] = useState(false);
 
@@ -34,7 +36,7 @@ export function HomeScreen({ navigation }: Props) {
   const openDemoPhoto = () => {
     const src = Image.resolveAssetSource(require('../../assets/demo/demo-a.png'));
     if (!src?.uri) {
-      Alert.alert('Demo', 'Sample image is missing from the app bundle.');
+      Alert.alert(t('home.alertDemoTitle'), t('home.alertDemoMissing'));
       return;
     }
     const w = Math.max(1, src.width ?? 1);
@@ -53,10 +55,7 @@ export function HomeScreen({ navigation }: Props) {
     try {
       const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
       if (!perm.granted) {
-        Alert.alert(
-          'Photos',
-          'Photo access is needed to pick an image. You can enable it in system settings.',
-        );
+        Alert.alert(t('home.alertPhotosTitle'), t('home.alertPhotosBody'));
         return;
       }
       const picked = await ImagePicker.launchImageLibraryAsync({
@@ -75,7 +74,7 @@ export function HomeScreen({ navigation }: Props) {
         height: h,
       });
     } catch {
-      Alert.alert('Gallery', 'Something went wrong opening your photos.');
+      Alert.alert(t('home.alertGalleryTitle'), t('home.alertGalleryError'));
     } finally {
       setBusy(false);
     }
@@ -90,37 +89,37 @@ export function HomeScreen({ navigation }: Props) {
       keyboardShouldPersistTaps="handled"
     >
       <View style={styles.brandMark} />
-      <Text style={styles.title}>Aduro Colors</Text>
-      <Text style={styles.subtitle}>Pick a color from one photo and match it to a palette</Text>
+      <Text style={styles.title}>{t('home.title')}</Text>
+      <Text style={styles.subtitle}>{t('home.subtitle')}</Text>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="My saved colors"
-        accessibilityHint="Opens your list of colors saved on this device"
+        accessibilityLabel={t('home.savedColorsA11y')}
+        accessibilityHint={t('home.savedColorsHint')}
         disabled={busy}
         onPress={openSavedColors}
         style={styles.tertiaryButton}
       >
-        <Text style={styles.tertiaryButtonText}>My saved colors</Text>
-        <Text style={styles.tertiarySub}>On-device list; optional server when you save or log captures</Text>
+        <Text style={styles.tertiaryButtonText}>{t('home.savedColorsTitle')}</Text>
+        <Text style={styles.tertiarySub}>{t('home.savedColorsSub')}</Text>
       </Pressable>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Take a photo"
-        accessibilityHint="Opens the camera to capture a photo and pick colors"
+        accessibilityLabel={t('home.takePhotoA11y')}
+        accessibilityHint={t('home.takePhotoHint')}
         disabled={busy}
         onPress={startCameraFlow}
         style={styles.primaryButton}
       >
-        <Text style={styles.primaryButtonText}>Take a photo</Text>
-        <Text style={styles.primarySub}>Camera — then drag the loupe to sample</Text>
+        <Text style={styles.primaryButtonText}>{t('home.takePhotoTitle')}</Text>
+        <Text style={styles.primarySub}>{t('home.takePhotoSub')}</Text>
       </Pressable>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Choose from gallery"
-        accessibilityHint="Pick an image to sample colors with the loupe"
+        accessibilityLabel={t('home.galleryA11y')}
+        accessibilityHint={t('home.galleryHint')}
         disabled={busy}
         onPress={() => void startGalleryFlow()}
         style={styles.secondaryButton}
@@ -129,22 +128,22 @@ export function HomeScreen({ navigation }: Props) {
           <ActivityIndicator color="#fff" />
         ) : (
           <>
-            <Text style={styles.secondaryButtonText}>Choose from gallery</Text>
-            <Text style={styles.secondarySub}>One image, then pick your color</Text>
+            <Text style={styles.secondaryButtonText}>{t('home.galleryTitle')}</Text>
+            <Text style={styles.secondarySub}>{t('home.gallerySub')}</Text>
           </>
         )}
       </Pressable>
 
       <Pressable
         accessibilityRole="button"
-        accessibilityLabel="Try demo photo"
-        accessibilityHint="Uses a bundled sample image without using the camera"
+        accessibilityLabel={t('home.demoA11y')}
+        accessibilityHint={t('home.demoHint')}
         disabled={busy}
         onPress={openDemoPhoto}
         style={styles.secondaryButton}
       >
-        <Text style={styles.secondaryButtonText}>Try demo photo</Text>
-        <Text style={styles.secondarySub}>Bundled image — no camera needed</Text>
+        <Text style={styles.secondaryButtonText}>{t('home.demoTitle')}</Text>
+        <Text style={styles.secondarySub}>{t('home.demoSub')}</Text>
       </Pressable>
     </ScrollView>
   );

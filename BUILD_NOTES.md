@@ -52,8 +52,9 @@ Sampling pipeline: [`pixelSamplingService.ts`](src/services/pixelSamplingService
 
 ## Dependencies (high level)
 
-- **Expo**: camera, image manipulator, image picker, file system, status bar
+- **Expo**: camera, image manipulator, image picker, file system, status bar, localization
 - **Navigation**: `@react-navigation/native`, native stack, `react-native-screens`, `react-native-safe-area-context`
+- **i18n**: `i18next`, `react-i18next` — UI strings keyed in [`src/i18n/locales/en.ts`](src/i18n/locales/en.ts)
 - **Color**: Lab / ΔE helpers under [`src/utils/`](src/utils/)
 
 ---

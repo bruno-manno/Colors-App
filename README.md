@@ -125,6 +125,19 @@ See [`eas.json`](eas.json) for **preview** (APK) and **production** (AAB). Appli
 
 ---
 
+## Localization (i18n)
+
+- **Catalog**: default strings are in [`src/i18n/locales/en.ts`](src/i18n/locales/en.ts) (nested keys, e.g. `home.title`).
+- **Bootstrap**: [`src/i18n/index.ts`](src/i18n/index.ts) registers `i18next` + `react-i18next` and is imported from the root [`index.ts`](index.ts) before the app mounts.
+- **Bundles**: [`src/i18n/resources.ts`](src/i18n/resources.ts) maps locale codes to the `translation` namespace; add another language by exporting e.g. `fr` from `locales/fr.ts` and adding `fr: { translation: fr }` to `resources`.
+- **UI**: screens use `useTranslation()` from `react-i18next`. API client fallbacks and the default saved-color name use the shared `i18n` instance.
+- **Types**: [`src/i18n/i18next.d.ts`](src/i18n/i18next.d.ts) augments `i18next` so `t('…')` keys are checked against the English catalog.
+- **ΔE labels**: the comparison service emits semantic keys (`veryClose`, …); copy is resolved via [`src/i18n/deltaELabel.ts`](src/i18n/deltaELabel.ts).
+
+Only **English** is bundled today; the device language is read with `expo-localization`, but unsupported codes fall back to `en` until you add more entries to `resources`.
+
+---
+
 ## Project layout
 
 | Path | Role |
@@ -132,6 +145,7 @@ See [`eas.json`](eas.json) for **preview** (APK) and **production** (AAB). Appli
 | [`App.tsx`](App.tsx) | Root: safe area, navigation, status bar |
 | [`src/navigation/`](src/navigation/) | Stack navigator and param types |
 | [`src/screens/`](src/screens/) | Home, list, camera, picker, dominant color, result, save capture |
+| [`src/i18n/`](src/i18n/) | Locale catalogs, i18n init, typed `t()` |
 | [`src/components/`](src/components/) | Magnifier, focus indicator, etc. |
 | [`src/services/`](src/services/) | Session, sampling, comparison, saved colors, API clients |
 | [`server/src/index.ts`](server/src/index.ts) | Express API |
