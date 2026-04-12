@@ -34,10 +34,15 @@ export function ColorListScreen({ navigation }: Props) {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError(null);
-    const data = await listSavedColors();
+    const result = await listSavedColors();
     if (isRefresh) setRefreshing(false);
     else setLoading(false);
-    setItems(data);
+    if (!result.ok) {
+      setError(result.message);
+      setItems([]);
+      return;
+    }
+    setItems(result.items);
   }, []);
 
   useFocusEffect(
@@ -75,7 +80,13 @@ export function ColorListScreen({ navigation }: Props) {
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.topBar}>
-        <Pressable onPress={() => navigation.goBack()} hitSlop={12} style={styles.backPill}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={() => navigation.goBack()}
+          hitSlop={12}
+          style={styles.backPill}
+        >
           <Text style={styles.backText}>Back</Text>
         </Pressable>
         <Text style={styles.title}>Saved colors</Text>
@@ -93,7 +104,12 @@ export function ColorListScreen({ navigation }: Props) {
         {error && !loading ? (
           <View style={styles.errorBox}>
             <Text style={styles.errorText}>{error}</Text>
-            <Pressable onPress={() => void load(false)} style={styles.retryButton}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Retry loading saved colors"
+              onPress={() => void load(false)}
+              style={styles.retryButton}
+            >
               <Text style={styles.retryButtonText}>Retry</Text>
             </Pressable>
           </View>
@@ -124,6 +140,8 @@ export function ColorListScreen({ navigation }: Props) {
                   <Text style={styles.rowHex}>{item.hex}</Text>
                 </View>
                 <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel={`Delete saved color ${item.name}`}
                   onPress={() => confirmDelete(item)}
                   disabled={deletingId === item.id}
                   style={styles.deleteBtn}
@@ -143,6 +161,9 @@ export function ColorListScreen({ navigation }: Props) {
 
       <View style={[styles.footer, { paddingBottom: 12 + insets.bottom }]}>
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Capture color"
+          accessibilityHint="Opens the camera to capture a new color to save"
           onPress={() => navigation.navigate('Camera', { intent: 'save' })}
           style={({ pressed }) => [styles.captureBtn, pressed ? styles.captureBtnPressed : null]}
         >

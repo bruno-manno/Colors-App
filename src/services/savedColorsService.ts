@@ -9,6 +9,10 @@ export interface SavedColor extends Color {
   createdAt: string;
 }
 
+export type ListSavedColorsResult =
+  | { ok: true; items: SavedColor[] }
+  | { ok: false; message: string };
+
 const STORE_FILE = `${FileSystem.documentDirectory ?? ''}saved-colors.json`;
 
 function normalizeHex(input: string): string {
@@ -16,10 +20,11 @@ function normalizeHex(input: string): string {
   return s.startsWith('#') ? s : `#${s}`;
 }
 
-function safeParse(raw: string): SavedColor[] {
+/** Returns null if JSON is invalid or not an array (treat as unreadable store). */
+function safeParse(raw: string): SavedColor[] | null {
   try {
     const data = JSON.parse(raw) as unknown;
-    if (!Array.isArray(data)) return [];
+    if (!Array.isArray(data)) return null;
     return data.filter(
       (row): row is SavedColor =>
         Boolean(row) &&
@@ -33,19 +38,29 @@ function safeParse(raw: string): SavedColor[] {
         typeof (row as SavedColor).createdAt === 'string',
     );
   } catch {
-    return [];
+    return null;
   }
 }
 
-async function readAll(): Promise<SavedColor[]> {
+async function readAll(): Promise<ListSavedColorsResult> {
   try {
     const info = await FileSystem.getInfoAsync(STORE_FILE);
-    if (!info.exists) return [];
+    if (!info.exists) return { ok: true, items: [] };
     const raw = await FileSystem.readAsStringAsync(STORE_FILE);
     const parsed = safeParse(raw);
-    return parsed.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    if (parsed === null) {
+      return {
+        ok: false,
+        message: 'Saved colors could not be read. The file may be damaged.',
+      };
+    }
+    const items = parsed.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    return { ok: true, items };
   } catch {
-    return [];
+    return {
+      ok: false,
+      message: 'Could not access saved colors on this device.',
+    };
   }
 }
 
@@ -53,7 +68,7 @@ async function writeAll(items: SavedColor[]): Promise<void> {
   await FileSystem.writeAsStringAsync(STORE_FILE, JSON.stringify(items, null, 2), {});
 }
 
-export async function listSavedColors(): Promise<SavedColor[]> {
+export async function listSavedColors(): Promise<ListSavedColorsResult> {
   return readAll();
 }
 
@@ -66,7 +81,9 @@ export async function saveColor(input: {
   const g = Math.max(0, Math.min(255, Math.round(input.color.g)));
   const b = Math.max(0, Math.min(255, Math.round(input.color.b)));
 
-  const all = await readAll();
+  const read = await readAll();
+  if (!read.ok) return { ok: false, message: read.message };
+  const all = read.items;
   const duplicate = all.find((item) => item.hex.toUpperCase() === hex.toUpperCase());
   if (duplicate) {
     return { ok: false, message: 'This color is already saved.' };
@@ -87,7 +104,9 @@ export async function saveColor(input: {
 }
 
 export async function deleteSavedColor(id: number): Promise<boolean> {
-  const all = await readAll();
+  const read = await readAll();
+  if (!read.ok) return false;
+  const all = read.items;
   const filtered = all.filter((c) => c.id !== id);
   if (filtered.length === all.length) return false;
   await writeAll(filtered);

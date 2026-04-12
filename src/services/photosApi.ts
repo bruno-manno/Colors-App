@@ -1,3 +1,4 @@
+import { getApiAuthHeaders } from '../config/apiAuth';
 import { getApiBaseUrl } from '../config/env';
 
 export interface PhotoCaptureInput {
@@ -52,7 +53,7 @@ export async function createPhotoCapture(
   try {
     const res = await fetch(`${base()}/photo-captures`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...getApiAuthHeaders() },
       body: JSON.stringify({
         username: input.username.trim() || 'anonymous',
         name: input.name.trim(),

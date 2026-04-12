@@ -1,3 +1,4 @@
+import { getApiAuthHeaders } from '../config/apiAuth';
 import { getApiBaseUrl } from '../config/env';
 
 export interface DbColor {
@@ -32,34 +33,6 @@ function errorMessage(body: unknown, fallback: string): string {
   return fallback;
 }
 
-export async function fetchColors(): Promise<ColorsApiResult<DbColor[]>> {
-  try {
-    const res = await fetch(`${base()}/colors`);
-    const body = await parseJson(res);
-    if (!res.ok) {
-      return {
-        ok: false,
-        status: res.status,
-        message: errorMessage(body, 'Could not load colors'),
-      };
-    }
-    if (!Array.isArray(body)) {
-      return { ok: false, status: res.status, message: 'Invalid response from server' };
-    }
-    const data = body.filter(
-      (row): row is DbColor =>
-        row &&
-        typeof row === 'object' &&
-        typeof (row as DbColor).id === 'number' &&
-        typeof (row as DbColor).name === 'string' &&
-        typeof (row as DbColor).hex === 'string',
-    );
-    return { ok: true, data };
-  } catch {
-    return { ok: false, status: 0, message: 'Network error — is the API running?' };
-  }
-}
-
 export async function createColor(input: {
   name: string;
   hex: string;
@@ -67,7 +40,7 @@ export async function createColor(input: {
   try {
     const res = await fetch(`${base()}/colors`, {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
+      headers: { 'Content-Type': 'application/json', ...getApiAuthHeaders() },
       body: JSON.stringify({ name: input.name.trim(), hex: input.hex.trim() }),
     });
     const body = await parseJson(res);
@@ -75,7 +48,10 @@ export async function createColor(input: {
       return {
         ok: false,
         status: res.status,
-        message: errorMessage(body, res.status === 409 ? 'This color already exists' : 'Could not save color'),
+        message: errorMessage(
+          body,
+          res.status === 409 ? 'This color already exists' : 'Could not save color',
+        ),
       };
     }
     if (
@@ -88,21 +64,6 @@ export async function createColor(input: {
       return { ok: false, status: res.status, message: 'Invalid response from server' };
     }
     return { ok: true, data: body as DbColor };
-  } catch {
-    return { ok: false, status: 0, message: 'Network error — is the API running?' };
-  }
-}
-
-export async function deleteColor(id: number): Promise<ColorsApiResult<true>> {
-  try {
-    const res = await fetch(`${base()}/colors/${id}`, { method: 'DELETE' });
-    if (res.status === 204) return { ok: true, data: true };
-    const body = await parseJson(res);
-    return {
-      ok: false,
-      status: res.status,
-      message: errorMessage(body, 'Could not delete color'),
-    };
   } catch {
     return { ok: false, status: 0, message: 'Network error — is the API running?' };
   }

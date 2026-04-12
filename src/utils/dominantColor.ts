@@ -1,6 +1,5 @@
 import type { DownscaledBitmap } from '../services/pixelSamplingService';
 import type { Rgb } from '../types/color';
-import { rgbToHex } from './color';
 
 /** Quantize to 5 bits per channel (shift by 3). Pixels with alpha < 128 are skipped. */
 export function getDominantRgb(bitmap: DownscaledBitmap): Rgb {
@@ -48,8 +47,4 @@ export function getDominantRgb(bitmap: DownscaledBitmap): Rgb {
     g: Math.round(v.sg / v.n),
     b: Math.round(v.sb / v.n),
   };
-}
-
-export function getDominantHex(bitmap: DownscaledBitmap): string {
-  return rgbToHex(getDominantRgb(bitmap));
 }

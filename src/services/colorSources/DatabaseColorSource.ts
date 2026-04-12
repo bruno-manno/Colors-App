@@ -6,6 +6,7 @@ import type { ColorSource } from './ColorSource';
 export class DatabaseColorSource implements ColorSource {
   async getColors(): Promise<Color[]> {
     const saved = await listSavedColors();
-    return [...saved, ...DATABASE_COLORS];
+    const local = saved.ok ? saved.items : [];
+    return [...local, ...DATABASE_COLORS];
   }
 }
