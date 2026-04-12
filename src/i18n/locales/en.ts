@@ -17,6 +17,7 @@ export const en = {
     patchSizeA11y: 'Sampling patch size {{size}}',
   },
   home: {
+    brandLogoA11y: 'Aduro logo',
     title: 'Aduro Colors',
     subtitle: 'Pick a color from one photo and match it to a palette',
     savedColorsTitle: 'My saved colors',

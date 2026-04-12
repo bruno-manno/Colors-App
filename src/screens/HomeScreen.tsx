@@ -88,7 +88,15 @@ export function HomeScreen({ navigation }: Props) {
       ]}
       keyboardShouldPersistTaps="handled"
     >
-      <View style={styles.brandMark} />
+      <View style={styles.brandMarkWrap}>
+        <Image
+          source={require('../../assets/branding/aduro-icon.png')}
+          style={styles.brandMark}
+          resizeMode="contain"
+          accessibilityRole="image"
+          accessibilityLabel={t('home.brandLogoA11y')}
+        />
+      </View>
       <Text style={styles.title}>{t('home.title')}</Text>
       <Text style={styles.subtitle}>{t('home.subtitle')}</Text>
 
@@ -157,20 +165,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 12,
   },
-  brandMark: {
-    width: 56,
-    height: 56,
-    borderRadius: 16,
-    borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.14)',
-    backgroundColor: 'rgba(255,255,255,0.05)',
-    shadowColor: '#000',
-    shadowOpacity: 0.35,
-    shadowRadius: 14,
-    shadowOffset: { width: 0, height: 10 },
-    elevation: 6,
+  brandMarkWrap: {
+    width: 88,
+    height: 88,
+    borderRadius: 20,
+    backgroundColor: '#fff',
+    padding: 8,
     marginBottom: 4,
+    alignItems: 'center',
+    justifyContent: 'center',
+    shadowColor: '#000',
+    shadowOpacity: 0.25,
+    shadowRadius: 12,
+    shadowOffset: { width: 0, height: 8 },
+    elevation: 8,
+    overflow: 'hidden',
   },
+  brandMark: { width: 72, height: 72 },
   title: {
     color: '#fff',
     fontSize: 34,
