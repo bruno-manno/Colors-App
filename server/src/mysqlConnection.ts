@@ -73,3 +73,20 @@ export function createMysqlPool(cfg: ResolvedMysqlConnection) {
     connectionLimit: 10,
   });
 }
+
+/** Connect without selecting `cfg.database` — used to run `CREATE DATABASE` when the schema does not exist yet. */
+export function createMysqlBootstrapPool(cfg: ResolvedMysqlConnection) {
+  if (cfg.connectionUri) {
+    const u = new URL(cfg.connectionUri);
+    u.pathname = '/';
+    return mysql.createPool(u.toString());
+  }
+  return mysql.createPool({
+    host: cfg.host,
+    port: cfg.port,
+    user: cfg.user,
+    password: cfg.password,
+    waitForConnections: true,
+    connectionLimit: 10,
+  });
+}

@@ -2,8 +2,9 @@ import 'dotenv/config';
 import cors from 'cors';
 import express, { type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
-import { type ResultSetHeader, type RowDataPacket } from 'mysql2/promise';
-import { createMysqlPool, resolveMysqlConnection } from './mysqlConnection.js';
+import { escapeId } from 'mysql2';
+import { type Pool, type ResultSetHeader, type RowDataPacket } from 'mysql2/promise';
+import { createMysqlBootstrapPool, createMysqlPool, resolveMysqlConnection } from './mysqlConnection.js';
 
 const mysqlCfg = resolveMysqlConnection();
 
@@ -32,7 +33,52 @@ if (
   process.exit(1);
 }
 
-const pool = createMysqlPool(mysqlCfg);
+async function initDb(): Promise<Pool> {
+  const bootstrapPool = createMysqlBootstrapPool(mysqlCfg);
+  try {
+    await bootstrapPool.query(
+      `CREATE DATABASE IF NOT EXISTS ${escapeId(mysqlCfg.database)}
+       CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci`,
+    );
+  } finally {
+    await bootstrapPool.end();
+  }
+
+  const pool = createMysqlPool(mysqlCfg);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS colors (
+      id INT UNSIGNED NOT NULL AUTO_INCREMENT,
+      name VARCHAR(255) NOT NULL,
+      hex VARCHAR(7) NOT NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      UNIQUE KEY uq_colors_hex (hex)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  await pool.query(`
+    CREATE TABLE IF NOT EXISTS photo_captures (
+      id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+      username VARCHAR(128) NOT NULL,
+      name VARCHAR(255) NOT NULL,
+      description TEXT NULL,
+      tags JSON NOT NULL,
+      image_mime VARCHAR(64) NOT NULL DEFAULT 'image/jpeg',
+      image_data LONGBLOB NOT NULL,
+      sampled_hex VARCHAR(7) NULL,
+      created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+      PRIMARY KEY (id),
+      KEY idx_photo_captures_created (created_at),
+      KEY idx_photo_captures_username_created (username, created_at)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+  `);
+
+  console.log(`DB initialized (${mysqlCfg.database}: schema ready)`);
+  return pool;
+}
+
+const pool = await initDb();
 
 const HEX_RE = /^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$/;
 
