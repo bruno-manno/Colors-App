@@ -2,15 +2,18 @@ import * as FileSystem from 'expo-file-system/legacy';
 import i18n from '../i18n';
 import type { Color } from '../types/color';
 import { rgbToHex } from '../utils/color';
+import { deleteServerColor, fetchColors, type DbColor } from './colorsApi';
 import { createPhotoCapture } from './photosApi';
 
-export type SavedColorSource = 'color' | 'photo';
+export type SavedColorSource = 'color' | 'photo' | 'server';
 
 export interface SavedColor extends Color {
   id: number;
   name: string;
   hex: string;
   createdAt: string;
+  /** MySQL `colors.id` when this row is linked to or only exists on the server palette. */
+  serverColorId?: number;
   /** Plain palette save vs photo log (local mirror of capture). */
   source?: SavedColorSource;
   description?: string;
@@ -104,6 +107,7 @@ function safeParse(raw: string): SavedColor[] | null {
       if (!isOptionalString(sc.photoLocalUri)) return false;
       if (!isOptionalString(sc.submittedAt)) return false;
       if (!isOptionalNumber(sc.serverCaptureId)) return false;
+      if (!isOptionalNumber(sc.serverColorId)) return false;
       if (!isOptionalStringOrNull(sc.photoSampledHex)) return false;
       return true;
     });
@@ -134,6 +138,56 @@ async function writeAll(items: SavedColor[]): Promise<void> {
 
 export async function listSavedColors(): Promise<ListSavedColorsResult> {
   return readAll();
+}
+
+/** Merge GET /colors rows that are not already represented on disk (by `serverColorId` or same hex). */
+function mergeServerPaletteRows(local: SavedColor[], server: DbColor[]): SavedColor[] {
+  const mirroredIds = new Set(
+    local.filter((c) => c.serverColorId != null).map((c) => c.serverColorId as number),
+  );
+  const occupiedHex = new Set(
+    local.filter((c) => c.source !== 'photo').map((c) => normalizeHex(c.hex).toUpperCase()),
+  );
+  const synthetics: SavedColor[] = [];
+  for (const row of server) {
+    if (mirroredIds.has(row.id)) continue;
+    const hex = normalizeHex(row.hex);
+    if (occupiedHex.has(hex.toUpperCase())) continue;
+    const { r, g, b } = hexToRgb(hex);
+    synthetics.push({
+      id: -row.id,
+      name: row.name,
+      hex,
+      r,
+      g,
+      b,
+      createdAt: '1970-01-01T00:00:00.000Z',
+      source: 'server',
+      serverColorId: row.id,
+    });
+  }
+  return [...local, ...synthetics].sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+}
+
+/**
+ * On-device file plus rows from `GET /colors` that are not already mirrored locally.
+ * If the server cannot be reached, returns local-only rows (`serverReachable: false`).
+ */
+export async function listSavedColorsWithServer(): Promise<
+  | { ok: true; items: SavedColor[]; serverReachable: boolean }
+  | { ok: false; messageKey: SavedColorsListErrorKey }
+> {
+  const read = await readAll();
+  if (!read.ok) return { ok: false, messageKey: read.messageKey };
+  const remote = await fetchColors();
+  if (!remote.ok) {
+    return { ok: true, items: read.items, serverReachable: false };
+  }
+  return {
+    ok: true,
+    items: mergeServerPaletteRows(read.items, remote.data),
+    serverReachable: true,
+  };
 }
 
 export type SavePhotoCaptureEntryResult =
@@ -256,6 +310,8 @@ export async function submitPendingPhotoCapture(
 export async function saveColor(input: {
   color: Color;
   name?: string;
+  /** When set, this row is already stored under `colors` on the API. */
+  serverColorId?: number;
 }): Promise<SaveColorResult> {
   const hex = normalizeHex(input.color.hex ?? rgbToHex(input.color));
   const r = Math.max(0, Math.min(255, Math.round(input.color.r)));
@@ -282,6 +338,7 @@ export async function saveColor(input: {
     b,
     createdAt: new Date().toISOString(),
     source: 'color',
+    serverColorId: input.serverColorId,
   };
 
   await writeAll([next, ...all]);
@@ -296,6 +353,37 @@ export async function deleteSavedColor(id: number): Promise<boolean> {
   const filtered = all.filter((c) => c.id !== id);
   if (filtered.length === all.length) return false;
   if (victim?.photoLocalUri) {
+    try {
+      await FileSystem.deleteAsync(victim.photoLocalUri, { idempotent: true });
+    } catch {
+      // ignore
+    }
+  }
+  await writeAll(filtered);
+  return true;
+}
+
+/**
+ * Remove a list row: server-only rows hit the API; on-disk rows remove the file and optionally `DELETE /colors/:id`.
+ */
+export async function deleteSavedEntry(item: SavedColor): Promise<boolean> {
+  if (item.source === 'server') {
+    if (item.serverColorId == null) return false;
+    return deleteServerColor(item.serverColorId);
+  }
+
+  const read = await readAll();
+  if (!read.ok) return false;
+  const victim = read.items.find((c) => c.id === item.id);
+  if (!victim) return false;
+
+  if (victim.serverColorId != null) {
+    const apiOk = await deleteServerColor(victim.serverColorId);
+    if (!apiOk) return false;
+  }
+
+  const filtered = read.items.filter((c) => c.id !== item.id);
+  if (victim.photoLocalUri) {
     try {
       await FileSystem.deleteAsync(victim.photoLocalUri, { idempotent: true });
     } catch {

@@ -196,6 +196,7 @@ export const en = {
   },
   api: {
     couldNotSaveColor: 'Could not save color',
+    couldNotLoadColors: 'Could not load colors from server',
     colorAlreadyExists: 'This color already exists',
     invalidResponse: 'Invalid response from server',
     networkError: 'Network error — is the API running?',

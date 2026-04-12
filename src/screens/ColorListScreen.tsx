@@ -16,8 +16,8 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
 import {
-  deleteSavedColor,
-  listSavedColors,
+  deleteSavedEntry,
+  listSavedColorsWithServer,
   submitPendingPhotoCapture,
   type SavedColor,
 } from '../services/savedColorsService';
@@ -65,7 +65,7 @@ export function ColorListScreen({ navigation }: Props) {
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
     setError(null);
-    const result = await listSavedColors();
+    const result = await listSavedColorsWithServer();
     if (isRefresh) setRefreshing(false);
     else setLoading(false);
     if (!result.ok) {
@@ -92,17 +92,17 @@ export function ColorListScreen({ navigation }: Props) {
       {
         text: t('common.delete'),
         style: 'destructive',
-        onPress: () => void doDelete(item.id),
+        onPress: () => void doDelete(item),
       },
     ]);
   };
 
-  const doDelete = async (id: number) => {
-    setDeletingId(id);
-    const ok = await deleteSavedColor(id);
+  const doDelete = async (item: SavedColor) => {
+    setDeletingId(item.id);
+    const ok = await deleteSavedEntry(item);
     setDeletingId(null);
     if (ok) {
-      setItems((prev) => prev.filter((c) => c.id !== id));
+      setItems((prev) => prev.filter((c) => c.id !== item.id));
     } else {
       Alert.alert(t('colorList.deleteFailedTitle'), t('colorList.deleteFailedBody'));
     }

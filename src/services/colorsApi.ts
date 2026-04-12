@@ -34,6 +34,54 @@ function errorMessage(body: unknown, fallback: string): string {
   return fallback;
 }
 
+export async function fetchColors(): Promise<ColorsApiResult<DbColor[]>> {
+  try {
+    const res = await fetch(`${base()}/colors`, {
+      method: 'GET',
+      headers: { ...getApiAuthHeaders() },
+    });
+    const body = await parseJson(res);
+    if (!res.ok) {
+      return {
+        ok: false,
+        status: res.status,
+        message: errorMessage(body, i18n.t('api.couldNotLoadColors')),
+      };
+    }
+    if (!Array.isArray(body)) {
+      return { ok: false, status: res.status, message: i18n.t('api.invalidResponse') };
+    }
+    const rows: DbColor[] = [];
+    for (const row of body) {
+      if (
+        row &&
+        typeof row === 'object' &&
+        typeof (row as DbColor).id === 'number' &&
+        typeof (row as DbColor).name === 'string' &&
+        typeof (row as DbColor).hex === 'string'
+      ) {
+        rows.push(row as DbColor);
+      }
+    }
+    return { ok: true, data: rows };
+  } catch {
+    return { ok: false, status: 0, message: i18n.t('api.networkError') };
+  }
+}
+
+export async function deleteServerColor(id: number): Promise<boolean> {
+  if (!Number.isFinite(id) || id < 1) return false;
+  try {
+    const res = await fetch(`${base()}/colors/${id}`, {
+      method: 'DELETE',
+      headers: { ...getApiAuthHeaders() },
+    });
+    return res.ok || res.status === 404;
+  } catch {
+    return false;
+  }
+}
+
 export async function createColor(input: {
   name: string;
   hex: string;

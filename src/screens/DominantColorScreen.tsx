@@ -69,6 +69,14 @@ export function DominantColorScreen({ route, navigation }: Props) {
     const res = await createColor({ name: finalName, hex });
     setSaving(false);
     if (res.ok) {
+      const local = await saveColor({
+        color: { ...dominantRgb, hex },
+        name: finalName,
+        serverColorId: res.data.id,
+      });
+      if (!local.ok && local.messageKey !== 'savedColors.errors.duplicate') {
+        console.warn('[DominantColor] local mirror after server save failed', local.messageKey);
+      }
       navigation.navigate('ColorList');
       return;
     }
