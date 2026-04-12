@@ -199,9 +199,14 @@ export function ColorPickerScreen({ route, navigation }: Props) {
           {dragging ? 'Drag to adjust. Release to keep the sample.' : 'Drag on the photo to move the loupe.'}
         </Text>
         {samplingStats ? (
-          <Text style={styles.samplingMeta}>
-            {`Region filter: ${samplingStats.keptPixels}/${samplingStats.totalPixels} pixels kept`}
-          </Text>
+          <View style={styles.samplingBlock}>
+            <Text style={styles.samplingMeta}>
+              {`${samplingStats.patchWidth}×${samplingStats.patchHeight} patch: ${samplingStats.totalPixels} px averaged (${samplingStats.keptPixels} kept after trim). Spread ${samplingStats.patchSpreadDeltaE.toFixed(2)} ΔE.`}
+            </Text>
+            <Text style={styles.samplingMetaSecondary}>
+              This trimmed mean is the color sent to Confirm for matching.
+            </Text>
+          </View>
         ) : null}
         <View style={styles.sizeRow}>
           {REGION_SIZES.map((entry) => {
@@ -319,12 +324,19 @@ const styles = StyleSheet.create({
     fontWeight: '600',
     textAlign: 'center',
   },
+  samplingBlock: { gap: 4, marginTop: -4 },
   samplingMeta: {
     color: theme.softText,
     fontSize: 11,
     fontWeight: '600',
     textAlign: 'center',
-    marginTop: -4,
+  },
+  samplingMetaSecondary: {
+    color: theme.muted,
+    fontSize: 10,
+    fontWeight: '600',
+    textAlign: 'center',
+    lineHeight: 14,
   },
   sizeRow: {
     flexDirection: 'row',

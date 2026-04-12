@@ -12,9 +12,15 @@ export interface DownscaledBitmap {
 }
 
 export interface RegionSamplingStats {
+  /** Pixels in the sampled rectangle (may shrink near image edges). */
   totalPixels: number;
+  /** Pixels kept per trimmed-mean step (same count for R/G/B at a given patch size). */
   keptPixels: number;
   trimmedPixels: number;
+  patchWidth: number;
+  patchHeight: number;
+  /** Std dev of ΔE from each pixel to the patch mean (changes with location / texture). */
+  patchSpreadDeltaE: number;
 }
 
 const DEFAULT_TRIM_RATIO = 0.1;
@@ -162,6 +168,8 @@ export function sampleBitmapRegion(
     }
   }
 
+  const patchWidth = endX - startX + 1;
+  const patchHeight = endY - startY + 1;
   const totalPixels = regionPixels.length;
   if (totalPixels === 0) {
     const idx = (yy * bitmap.width + xx) * 4;
@@ -172,7 +180,14 @@ export function sampleBitmapRegion(
     return {
       rgb: { r, g, b },
       uniformity,
-      stats: { totalPixels: 1, keptPixels: 1, trimmedPixels: 0 },
+      stats: {
+        totalPixels: 1,
+        keptPixels: 1,
+        trimmedPixels: 0,
+        patchWidth: 1,
+        patchHeight: 1,
+        patchSpreadDeltaE: uniformity.deltaE_variance,
+      },
     };
   }
 
@@ -197,6 +212,9 @@ export function sampleBitmapRegion(
       totalPixels,
       keptPixels,
       trimmedPixels: Math.max(0, totalPixels - keptPixels),
+      patchWidth,
+      patchHeight,
+      patchSpreadDeltaE: uniformity.deltaE_variance,
     },
   };
 }
