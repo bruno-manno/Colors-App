@@ -1,9 +1,10 @@
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import {
   ActivityIndicator,
   Alert,
   FlatList,
+  Image,
   Pressable,
   RefreshControl,
   StyleSheet,
@@ -17,20 +18,48 @@ import type { RootStackParamList } from '../navigation/types';
 import {
   deleteSavedColor,
   listSavedColors,
+  submitPendingPhotoCapture,
   type SavedColor,
 } from '../services/savedColorsService';
 import { theme } from '../utils/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ColorList'>;
 
+type ListFilter = 'all' | 'logged' | 'pending';
+
+function isPendingPhoto(item: SavedColor): boolean {
+  return item.source === 'photo' && item.serverCaptureId == null;
+}
+
+function isLoggedPhoto(item: SavedColor): boolean {
+  return item.source === 'photo' && item.serverCaptureId != null;
+}
+
 export function ColorListScreen({ navigation }: Props) {
   const { t } = useTranslation();
   const insets = useSafeAreaInsets();
   const [items, setItems] = useState<SavedColor[]>([]);
+  const [listFilter, setListFilter] = useState<ListFilter>('all');
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
+  const [submittingId, setSubmittingId] = useState<number | null>(null);
+
+  const hasPhotoRows = useMemo(() => items.some((i) => i.source === 'photo'), [items]);
+
+  const visibleItems = useMemo(() => {
+    if (listFilter === 'all') return items;
+    if (listFilter === 'pending') return items.filter(isPendingPhoto);
+    return items.filter((item) => item.source !== 'photo' || isLoggedPhoto(item));
+  }, [items, listFilter]);
+
+  const emptyMessage = useMemo(() => {
+    if (items.length === 0) return t('colorList.empty');
+    if (visibleItems.length > 0) return t('colorList.empty');
+    if (listFilter === 'pending') return t('colorList.emptyPending');
+    return t('colorList.emptyLoggedFilter');
+  }, [items.length, visibleItems.length, listFilter, t]);
 
   const load = useCallback(async (isRefresh = false) => {
     if (isRefresh) setRefreshing(true);
@@ -79,6 +108,28 @@ export function ColorListScreen({ navigation }: Props) {
     }
   };
 
+  const doSubmit = async (item: SavedColor) => {
+    if (!isPendingPhoto(item)) return;
+    setSubmittingId(item.id);
+    const res = await submitPendingPhotoCapture(item.id);
+    setSubmittingId(null);
+    if (!res.ok) {
+      Alert.alert(t('colorList.submitFailedTitle'), res.message);
+      return;
+    }
+    setItems((prev) =>
+      prev.map((c) =>
+        c.id === item.id
+          ? {
+              ...c,
+              serverCaptureId: res.serverCaptureId,
+              submittedAt: new Date().toISOString(),
+            }
+          : c,
+      ),
+    );
+  };
+
   return (
     <View style={[styles.root, { paddingTop: insets.top }]}>
       <View style={styles.topBar}>
@@ -118,46 +169,114 @@ export function ColorListScreen({ navigation }: Props) {
         ) : null}
 
         {!loading && !error ? (
-          <FlatList
-            data={items}
-            keyExtractor={(item) => String(item.id)}
-            contentContainerStyle={[
-              styles.listContent,
-              { paddingBottom: 8 },
-              items.length === 0 ? styles.listEmpty : null,
-            ]}
-            refreshControl={
-              <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#fff" />
-            }
-            ListEmptyComponent={
-              <Text style={styles.emptyText}>{t('colorList.empty')}</Text>
-            }
-            renderItem={({ item }) => (
-              <View style={styles.row}>
-                <View style={[styles.swatch, { backgroundColor: item.hex }]} />
-                <View style={styles.rowMeta}>
-                  <Text style={styles.rowName} numberOfLines={1}>
-                    {item.name}
-                  </Text>
-                  <Text style={styles.rowHex}>{item.hex}</Text>
-                </View>
-                <Pressable
-                  accessibilityRole="button"
-                  accessibilityLabel={t('colorList.deleteA11y', { name: item.name })}
-                  onPress={() => confirmDelete(item)}
-                  disabled={deletingId === item.id}
-                  style={styles.deleteBtn}
-                  hitSlop={8}
-                >
-                  {deletingId === item.id ? (
-                    <ActivityIndicator color={theme.muted} size="small" />
-                  ) : (
-                    <Text style={styles.deleteBtnText}>{t('common.delete')}</Text>
-                  )}
-                </Pressable>
+          <>
+            {hasPhotoRows ? (
+              <View
+                style={styles.filterRow}
+                accessibilityRole="tablist"
+                accessibilityLabel={t('colorList.filterA11y')}
+              >
+                {(['all', 'logged', 'pending'] as const).map((key) => (
+                  <Pressable
+                    key={key}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: listFilter === key }}
+                    onPress={() => setListFilter(key)}
+                    style={[styles.filterChip, listFilter === key ? styles.filterChipActive : null]}
+                  >
+                    <Text
+                      style={[styles.filterChipText, listFilter === key ? styles.filterChipTextActive : null]}
+                    >
+                      {key === 'all'
+                        ? t('colorList.filterAll')
+                        : key === 'logged'
+                          ? t('colorList.filterLogged')
+                          : t('colorList.filterPending')}
+                    </Text>
+                  </Pressable>
+                ))}
               </View>
-            )}
-          />
+            ) : null}
+            <FlatList
+              data={visibleItems}
+              keyExtractor={(item) => String(item.id)}
+              contentContainerStyle={[
+                styles.listContent,
+                { paddingBottom: 8 },
+                visibleItems.length === 0 ? styles.listEmpty : null,
+              ]}
+              refreshControl={
+                <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor="#fff" />
+              }
+              ListEmptyComponent={<Text style={styles.emptyText}>{emptyMessage}</Text>}
+              renderItem={({ item }) => (
+                <View style={styles.row}>
+                  {item.source === 'photo' && item.photoLocalUri ? (
+                    <Image source={{ uri: item.photoLocalUri }} style={styles.thumb} />
+                  ) : (
+                    <View style={[styles.swatch, { backgroundColor: item.hex }]} />
+                  )}
+                  <View style={styles.rowMeta}>
+                    <View style={styles.nameRow}>
+                      <Text style={styles.rowName} numberOfLines={1}>
+                        {item.name}
+                      </Text>
+                      {item.source === 'photo' ? (
+                        <Text style={styles.badge}>
+                          {isLoggedPhoto(item)
+                            ? t('colorList.photoBadgeLogged')
+                            : t('colorList.photoBadgePending')}
+                        </Text>
+                      ) : null}
+                    </View>
+                    <Text style={styles.rowHex}>{item.hex}</Text>
+                    {item.tags && item.tags.length > 0 ? (
+                      <Text style={styles.rowTags} numberOfLines={2}>
+                        {t('colorList.tagsLine', { tags: item.tags.join(', ') })}
+                      </Text>
+                    ) : null}
+                    {item.description ? (
+                      <Text style={styles.rowDescription} numberOfLines={4}>
+                        {item.description}
+                      </Text>
+                    ) : null}
+                  </View>
+                  <View style={styles.rowActions}>
+                    {isPendingPhoto(item) ? (
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={t('colorList.submitA11y')}
+                        onPress={() => void doSubmit(item)}
+                        disabled={submittingId === item.id || deletingId === item.id}
+                        style={styles.submitBtn}
+                        hitSlop={6}
+                      >
+                        {submittingId === item.id ? (
+                          <ActivityIndicator color={theme.text} size="small" />
+                        ) : (
+                          <Text style={styles.submitBtnText}>{t('colorList.submitToServer')}</Text>
+                        )}
+                      </Pressable>
+                    ) : null}
+                    <Pressable
+                      accessibilityRole="button"
+                      accessibilityLabel={t('colorList.deleteA11y', { name: item.name })}
+                      onPress={() => confirmDelete(item)}
+                      disabled={deletingId === item.id || submittingId === item.id}
+                      style={styles.deleteBtn}
+                      hitSlop={8}
+                    >
+                      {deletingId === item.id ? (
+                        <ActivityIndicator color={theme.muted} size="small" />
+                      ) : (
+                        <Text style={styles.deleteBtnText}>{t('common.delete')}</Text>
+                      )}
+                    </Pressable>
+                  </View>
+                </View>
+              )}
+            />
+          </>
         ) : null}
       </View>
 
@@ -221,15 +340,37 @@ const styles = StyleSheet.create({
     backgroundColor: '#fff',
   },
   retryButtonText: { color: '#000', fontWeight: '800', fontSize: 15 },
+  filterRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+    paddingHorizontal: 16,
+    paddingTop: 4,
+    paddingBottom: 4,
+  },
+  filterChip: {
+    paddingHorizontal: 14,
+    paddingVertical: 8,
+    borderRadius: 999,
+    backgroundColor: 'rgba(255,255,255,0.06)',
+    borderWidth: 1,
+    borderColor: theme.cardBorder,
+  },
+  filterChipActive: {
+    backgroundColor: 'rgba(255,255,255,0.18)',
+    borderColor: 'rgba(255,255,255,0.28)',
+  },
+  filterChipText: { color: theme.muted, fontSize: 13, fontWeight: '800' },
+  filterChipTextActive: { color: '#fff' },
   listContent: { paddingHorizontal: 16, paddingTop: 8, gap: 10 },
   listEmpty: { flexGrow: 1, justifyContent: 'center' },
   emptyText: { color: theme.muted, textAlign: 'center', fontSize: 15, fontWeight: '600' },
   row: {
     flexDirection: 'row',
-    alignItems: 'center',
-    gap: 14,
+    alignItems: 'flex-start',
+    gap: 12,
     paddingVertical: 12,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     borderRadius: 14,
     backgroundColor: theme.cardBg,
     borderWidth: 1,
@@ -242,10 +383,41 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: 'rgba(255,255,255,0.15)',
   },
-  rowMeta: { flex: 1, gap: 4 },
-  rowName: { color: theme.text, fontSize: 16, fontWeight: '800' },
+  thumb: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    backgroundColor: '#111',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.15)',
+  },
+  rowMeta: { flex: 1, gap: 4, minWidth: 0 },
+  nameRow: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
+  rowName: { color: theme.text, fontSize: 16, fontWeight: '800', flexShrink: 1 },
+  badge: {
+    fontSize: 11,
+    fontWeight: '900',
+    color: theme.softText,
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    borderRadius: 8,
+    overflow: 'hidden',
+  },
   rowHex: { color: theme.softText, fontSize: 14, fontWeight: '700' },
-  deleteBtn: { paddingVertical: 8, paddingHorizontal: 4, minWidth: 56, alignItems: 'center' },
+  rowTags: { color: theme.muted, fontSize: 13, fontWeight: '600' },
+  rowDescription: { color: theme.softText, fontSize: 13, fontWeight: '600', lineHeight: 18 },
+  rowActions: { alignItems: 'flex-end', gap: 8, paddingTop: 2 },
+  submitBtn: {
+    paddingVertical: 6,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+    backgroundColor: '#fff',
+    minWidth: 72,
+    alignItems: 'center',
+  },
+  submitBtnText: { color: '#000', fontWeight: '900', fontSize: 13 },
+  deleteBtn: { paddingVertical: 6, paddingHorizontal: 4, minWidth: 56, alignItems: 'center' },
   deleteBtnText: { color: '#ff6b6b', fontWeight: '800', fontSize: 14 },
   footer: {
     paddingHorizontal: 20,

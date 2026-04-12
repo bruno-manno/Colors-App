@@ -17,18 +17,13 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
 import { createPhotoCapture } from '../services/photosApi';
 import { prepareImageForUpload } from '../services/saveCaptureProcessing';
+import { savePhotoCaptureEntry } from '../services/savedColorsService';
 import { loadSavedUsername, saveUsernamePreference } from '../services/usernamePreference';
 import { sessionService } from '../services/sessionService';
+import { parseTagsFromRawText } from '../utils/photoCaptureForm';
 import { theme } from '../utils/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SavePhotoCapture'>;
-
-function parseTags(raw: string): string[] {
-  return raw
-    .split(/[,#]/g)
-    .map((t) => t.trim())
-    .filter(Boolean);
-}
 
 export function SavePhotoCaptureScreen({ route, navigation }: Props) {
   const { t } = useTranslation();
@@ -39,6 +34,7 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
   const [description, setDescription] = useState('');
   const [tagsText, setTagsText] = useState('');
   const [saving, setSaving] = useState(false);
+  const [savingLocal, setSavingLocal] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -51,9 +47,20 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
     };
   }, []);
 
+  const prepareUploadUri = async (): Promise<string | null> => {
+    try {
+      const prepared = await prepareImageForUpload(uri);
+      return prepared.uri;
+    } catch (prepErr) {
+      console.log('[SavePhotoCapture] prepareImageForUpload threw', prepErr);
+      Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadBody'));
+      return null;
+    }
+  };
+
   const onSave = async () => {
     console.log('[SavePhotoCapture] onSave: enter', { saving });
-    if (saving) {
+    if (saving || savingLocal) {
       console.log('[SavePhotoCapture] onSave: exit early — already saving');
       return;
     }
@@ -64,6 +71,7 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
       return;
     }
     const user = username.trim() || 'anonymous';
+    const tags = parseTagsFromRawText(tagsText);
     console.log('[SavePhotoCapture] onSave: passed validation', {
       titleLen: title.length,
       user,
@@ -71,79 +79,127 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
       sampledHex: sampledHex ?? null,
     });
     setSaving(true);
-    let imageBase64: string;
+    let uploadUri: string | null = null;
     try {
-      let uploadUri: string;
-      try {
-        const prepared = await prepareImageForUpload(uri);
-        uploadUri = prepared.uri;
-        const finalInfo = await FileSystem.getInfoAsync(uploadUri);
-        console.log('[SavePhotoCapture] finalImageBytesBeforeBase64', finalInfo.exists ? finalInfo.size : null, {
-          width: prepared.width,
-          height: prepared.height,
-        });
-      } catch (prepErr) {
-        console.log('[SavePhotoCapture] prepareImageForUpload threw', prepErr);
+      uploadUri = await prepareUploadUri();
+      if (!uploadUri) {
         setSaving(false);
-        Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadBody'));
         return;
       }
+      const finalInfo = await FileSystem.getInfoAsync(uploadUri);
+      console.log('[SavePhotoCapture] finalImageBytesBeforeBase64', finalInfo.exists ? finalInfo.size : null);
+
       console.log('[SavePhotoCapture] onSave: before FileSystem.readAsStringAsync');
-      imageBase64 = await FileSystem.readAsStringAsync(uploadUri, {
+      const imageBase64 = await FileSystem.readAsStringAsync(uploadUri, {
         encoding: FileSystem.EncodingType.Base64,
       });
       console.log('[SavePhotoCapture] onSave: after readAsStringAsync', {
         imageBase64Len: imageBase64?.length ?? 0,
       });
+
+      if (!imageBase64 || imageBase64.length < 32) {
+        console.log('[SavePhotoCapture] onSave: exit — imageBase64 missing or too short', {
+          imageBase64Len: imageBase64?.length ?? 0,
+        });
+        setSaving(false);
+        Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadEmpty'));
+        return;
+      }
+
+      console.log('[SavePhotoCapture] base64LengthBeforeApi', imageBase64.length);
+
+      const uploadMime = 'image/jpeg';
+
+      console.log('[SavePhotoCapture] onSave: before createPhotoCapture', {
+        mimeType: uploadMime,
+        tagsCount: tags.length,
+        descriptionLen: description.trim().length,
+        imageBase64Len: imageBase64.length,
+      });
+      const res = await createPhotoCapture({
+        username: user,
+        name: title,
+        description: description.trim(),
+        tags,
+        mimeType: uploadMime,
+        imageBase64,
+        sampledHex: sampledHex ?? null,
+      });
+      console.log('[SavePhotoCapture] onSave: after createPhotoCapture', {
+        ok: res.ok,
+        ...(res.ok ? {} : { status: res.status, message: res.message }),
+      });
+      if (!res.ok) {
+        setSaving(false);
+        console.log('[SavePhotoCapture] onSave: showing save-failed alert');
+        Alert.alert(t('savePhoto.alertSaveFailedTitle'), res.message);
+        return;
+      }
+
+      const local = await savePhotoCaptureEntry({
+        name: title,
+        description: description.trim(),
+        tags,
+        username: user,
+        sampledHex: sampledHex ?? null,
+        preparedImageUri: uploadUri,
+        serverCaptureId: res.data.id,
+      });
+      if (!local.ok) {
+        console.warn('[SavePhotoCapture] server OK but local list mirror failed', local.messageKey);
+      }
+
+      setSaving(false);
+      await saveUsernamePreference(user);
+      sessionService.reset();
+      Alert.alert(t('savePhoto.alertSavedTitle'), t('savePhoto.alertSavedBody'), [
+        { text: t('common.ok'), onPress: () => navigation.navigate('Home') },
+      ]);
     } catch (readErr) {
       console.log('[SavePhotoCapture] onSave: readAsStringAsync threw', readErr);
       setSaving(false);
       Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadBody'));
+    }
+  };
+
+  const onSaveLocalOnly = async () => {
+    if (saving || savingLocal) return;
+    const title = name.trim();
+    if (!title) {
+      Alert.alert(t('savePhoto.alertNameTitle'), t('savePhoto.alertNameBody'));
       return;
     }
-    if (!imageBase64 || imageBase64.length < 32) {
-      console.log('[SavePhotoCapture] onSave: exit — imageBase64 missing or too short', {
-        imageBase64Len: imageBase64?.length ?? 0,
+    const user = username.trim() || 'anonymous';
+    const tags = parseTagsFromRawText(tagsText);
+    setSavingLocal(true);
+    try {
+      const uploadUri = await prepareUploadUri();
+      if (!uploadUri) {
+        setSavingLocal(false);
+        return;
+      }
+      const local = await savePhotoCaptureEntry({
+        name: title,
+        description: description.trim(),
+        tags,
+        username: user,
+        sampledHex: sampledHex ?? null,
+        preparedImageUri: uploadUri,
       });
-      setSaving(false);
-      Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadEmpty'));
-      return;
+      setSavingLocal(false);
+      if (!local.ok) {
+        Alert.alert(t('savePhoto.alertSaveFailedTitle'), t(local.messageKey));
+        return;
+      }
+      await saveUsernamePreference(user);
+      Alert.alert(t('savePhoto.alertSavedLocalTitle'), t('savePhoto.alertSavedLocalBody'), [
+        { text: t('common.ok'), onPress: () => navigation.navigate('ColorList') },
+      ]);
+    } catch (e) {
+      console.warn('[SavePhotoCapture] onSaveLocalOnly', e);
+      setSavingLocal(false);
+      Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadBody'));
     }
-
-    console.log('[SavePhotoCapture] base64LengthBeforeApi', imageBase64.length);
-
-    const uploadMime = 'image/jpeg';
-
-    console.log('[SavePhotoCapture] onSave: before createPhotoCapture', {
-      mimeType: uploadMime,
-      tagsCount: parseTags(tagsText).length,
-      descriptionLen: description.trim().length,
-      imageBase64Len: imageBase64.length,
-    });
-    const res = await createPhotoCapture({
-      username: user,
-      name: title,
-      description: description.trim(),
-      tags: parseTags(tagsText),
-      mimeType: uploadMime,
-      imageBase64,
-      sampledHex: sampledHex ?? null,
-    });
-    console.log('[SavePhotoCapture] onSave: after createPhotoCapture', {
-      ok: res.ok,
-      ...(res.ok ? {} : { status: res.status, message: res.message }),
-    });
-    setSaving(false);
-    if (!res.ok) {
-      console.log('[SavePhotoCapture] onSave: showing save-failed alert');
-      Alert.alert(t('savePhoto.alertSaveFailedTitle'), res.message);
-      return;
-    }
-    await saveUsernamePreference(user);
-    sessionService.reset();
-    Alert.alert(t('savePhoto.alertSavedTitle'), t('savePhoto.alertSavedBody'), [
-      { text: t('common.ok'), onPress: () => navigation.navigate('Home') },
-    ]);
   };
 
   return (
@@ -223,17 +279,35 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
           accessibilityRole="button"
           accessibilityLabel={t('savePhoto.submitA11y')}
           onPress={() => void onSave()}
-          disabled={saving}
+          disabled={saving || savingLocal}
           style={({ pressed }) => [
             styles.saveButton,
-            saving ? styles.saveButtonDisabled : null,
-            pressed && !saving ? styles.saveButtonPressed : null,
+            saving || savingLocal ? styles.saveButtonDisabled : null,
+            pressed && !(saving || savingLocal) ? styles.saveButtonPressed : null,
           ]}
         >
           {saving ? (
             <ActivityIndicator color="#000" />
           ) : (
             <Text style={styles.saveButtonText}>{t('savePhoto.submit')}</Text>
+          )}
+        </Pressable>
+
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel={t('savePhoto.saveLocalA11y')}
+          onPress={() => void onSaveLocalOnly()}
+          disabled={saving || savingLocal}
+          style={({ pressed }) => [
+            styles.saveLocalButton,
+            saving || savingLocal ? styles.saveButtonDisabled : null,
+            pressed && !(saving || savingLocal) ? styles.saveLocalButtonPressed : null,
+          ]}
+        >
+          {savingLocal ? (
+            <ActivityIndicator color="#fff" />
+          ) : (
+            <Text style={styles.saveLocalButtonText}>{t('savePhoto.saveLocal')}</Text>
           )}
         </Pressable>
       </ScrollView>
@@ -315,4 +389,16 @@ const styles = StyleSheet.create({
   saveButtonDisabled: { opacity: 0.6 },
   saveButtonPressed: { opacity: 0.92 },
   saveButtonText: { color: '#000', fontSize: 17, fontWeight: '900' },
+  saveLocalButton: {
+    marginTop: 10,
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: 'transparent',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.35)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveLocalButtonPressed: { opacity: 0.88 },
+  saveLocalButtonText: { color: '#fff', fontSize: 16, fontWeight: '800' },
 });
