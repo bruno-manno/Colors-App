@@ -16,8 +16,21 @@ const PORT = Number(process.env.PORT) || 3000;
 const API_KEY = process.env.API_KEY?.trim() ?? '';
 const CORS_ORIGIN = process.env.CORS_ORIGIN?.trim() ?? '';
 
+const mysqlHost = process.env.MYSQL_HOST ?? '127.0.0.1';
+if (
+  mysqlHost.includes('railway.internal') &&
+  (process.env.RENDER === 'true' || process.env.FLY_APP_NAME)
+) {
+  console.error(
+    'FATAL: MYSQL_HOST is a Railway private hostname (.railway.internal). It only resolves inside Railway. ' +
+      'Point MYSQL_HOST (and MYSQL_PORT) at Railway’s public TCP proxy host from the service’s Connect tab, ' +
+      'or run this API on Railway next to the database.',
+  );
+  process.exit(1);
+}
+
 const pool = mysql.createPool({
-  host: process.env.MYSQL_HOST ?? '127.0.0.1',
+  host: mysqlHost,
   port: Number(process.env.MYSQL_PORT) || 3306,
   user: process.env.MYSQL_USER ?? 'root',
   password: process.env.MYSQL_PASSWORD ?? '',
@@ -82,7 +95,14 @@ function parseTags(input: unknown): string[] {
 }
 
 const app = express();
-if (process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true') {
+// Behind Render/Fly/etc., clients hit a reverse proxy that sets X-Forwarded-For. express-rate-limit requires trust proxy.
+const trustProxyExplicitOff =
+  process.env.TRUST_PROXY === '0' || process.env.TRUST_PROXY === 'false';
+const trustProxyExplicitOn =
+  process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true';
+const trustProxyPlatform =
+  process.env.RENDER === 'true' || Boolean(process.env.FLY_APP_NAME);
+if (!trustProxyExplicitOff && (trustProxyExplicitOn || trustProxyPlatform)) {
   app.set('trust proxy', 1);
 }
 app.use(CORS_ORIGIN ? cors({ origin: CORS_ORIGIN }) : cors());

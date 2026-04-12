@@ -7,17 +7,22 @@ export interface CapturedPhoto {
   height: number;
 }
 
-export async function takePhoto(cameraRef: RefObject<CameraView | null>): Promise<CapturedPhoto> {
+export async function takePhoto(
+  cameraRef: RefObject<CameraView | null>,
+  options?: { forSaveCapture?: boolean },
+): Promise<CapturedPhoto> {
   const camera = cameraRef.current;
   if (!camera) {
     throw new Error('Camera not ready');
   }
 
+  const forSave = options?.forSaveCapture === true;
+
   const photo = await camera.takePictureAsync({
     quality: 1,
     shutterSound: false,
-    // POC: reduce latency by skipping extra processing when available.
-    skipProcessing: true,
+    // Save path: processed picture aligns better with preview mapping for crop overlay.
+    skipProcessing: forSave ? false : true,
   });
 
   if (!photo?.uri || !photo.width || !photo.height) {

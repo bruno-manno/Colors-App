@@ -1,5 +1,7 @@
 import { CameraView, type FlashMode, type FocusMode } from 'expo-camera';
+import * as FileSystem from 'expo-file-system/legacy';
 import { useEffect, useRef, useState } from 'react';
+import type { LayoutChangeEvent } from 'react-native';
 import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import type { TFunction } from 'i18next';
@@ -8,8 +10,10 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
 import { useCameraPermission } from '../hooks/useCameraPermissions';
 import { takePhoto } from '../services/cameraService';
+import { processSaveCapture } from '../services/saveCaptureProcessing';
 import { FocusIndicator } from '../components/FocusIndicator';
 import { sessionService } from '../services/sessionService';
+import { previewRectToImageCrop } from '../utils/captureRegionMapping';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Camera'>;
 
@@ -23,6 +27,25 @@ function flashModeA11y(t: TFunction, mode: 'auto' | 'on' | 'off'): string {
   const modeWord =
     mode === 'auto' ? t('common.flashAuto') : mode === 'on' ? t('common.flashOn') : t('common.flashOff');
   return t('common.flashSegment', { mode: modeWord });
+}
+
+/** Center square for save overlay; vertical band avoids top flash bar and bottom shutter. */
+function computeSaveCaptureFrame(
+  vw: number,
+  vh: number,
+  topInset: number,
+  bottomInset: number,
+): { x: number; y: number; width: number; height: number } {
+  const topPad = topInset + 64;
+  const bottomPad = bottomInset + 118;
+  const availableH = Math.max(80, vh - topPad - bottomPad);
+  const horizontalRoom = vw - 16;
+  let size = Math.min(horizontalRoom * 0.92, availableH * 0.9, Math.min(vw, vh) * 0.72);
+  size = Math.floor(Math.max(120, size));
+  size = Math.min(size, horizontalRoom, availableH);
+  const x = (vw - size) / 2;
+  const y = topPad + (availableH - size) / 2;
+  return { x, y, width: size, height: size };
 }
 
 export function CameraScreen({ route, navigation }: Props) {
@@ -45,25 +68,104 @@ export function CameraScreen({ route, navigation }: Props) {
   );
   const focusTokenRef = useRef<number | null>(null);
 
+  const layoutRef = useRef({ w: 0, h: 0 });
+  const frameRef = useRef<{ x: number; y: number; width: number; height: number } | null>(null);
+  const [captureFrame, setCaptureFrame] = useState<{
+    x: number;
+    y: number;
+    width: number;
+    height: number;
+  } | null>(null);
+
   useEffect(() => {
     return () => {
       if (autofocusTimeoutRef.current) clearTimeout(autofocusTimeoutRef.current);
     };
   }, []);
 
+  useEffect(() => {
+    if (intent !== 'save') return;
+    const { w, h } = layoutRef.current;
+    if (w <= 0 || h <= 0) return;
+    const frame = computeSaveCaptureFrame(w, h, insets.top, insets.bottom);
+    frameRef.current = frame;
+    setCaptureFrame(frame);
+  }, [intent, insets.top, insets.bottom]);
+
+  const onCameraLayout = (e: LayoutChangeEvent) => {
+    const { width, height } = e.nativeEvent.layout;
+    layoutRef.current = { w: width, h: height };
+    if (intent !== 'save') {
+      frameRef.current = null;
+      setCaptureFrame(null);
+      return;
+    }
+    const frame = computeSaveCaptureFrame(width, height, insets.top, insets.bottom);
+    frameRef.current = frame;
+    setCaptureFrame(frame);
+  };
+
   const onCapture = async () => {
     if (!granted || capturing) return;
     setCaptureError(null);
     setCapturing(true);
     try {
-      const photo = await takePhoto(cameraRef);
-      sessionService.setCapturedPhoto(photo);
-      const w = Math.max(1, photo.width);
-      const h = Math.max(1, photo.height);
+      const photo = await takePhoto(cameraRef, { forSaveCapture: intent === 'save' });
+
       if (intent === 'save') {
-        navigation.navigate('DominantColor', { uri: photo.uri, width: w, height: h });
+        try {
+          const rawInfo = await FileSystem.getInfoAsync(photo.uri);
+          console.log(
+            '[SaveCapture] originalImageBytes',
+            rawInfo.exists ? rawInfo.size : null,
+            { width: photo.width, height: photo.height },
+          );
+        } catch {
+          console.log('[SaveCapture] originalImageBytes', null, {
+            width: photo.width,
+            height: photo.height,
+          });
+        }
+
+        let toUse = photo;
+        const { w: vw, h: vh } = layoutRef.current;
+        const frame = frameRef.current;
+        if (vw > 0 && vh > 0 && frame && frame.width > 0 && frame.height > 0) {
+          const crop = previewRectToImageCrop({
+            view: { width: vw, height: vh },
+            image: { width: photo.width, height: photo.height },
+            frame,
+          });
+          toUse = await processSaveCapture(photo.uri, crop);
+          try {
+            const croppedInfo = await FileSystem.getInfoAsync(toUse.uri);
+            console.log(
+              '[SaveCapture] croppedImageBytes',
+              croppedInfo.exists ? croppedInfo.size : null,
+              { width: toUse.width, height: toUse.height },
+            );
+          } catch {
+            console.log('[SaveCapture] croppedImageBytes', null, {
+              width: toUse.width,
+              height: toUse.height,
+            });
+          }
+        } else {
+          console.log('[SaveCapture] skip crop — missing layout or frame');
+        }
+        sessionService.setCapturedPhoto(toUse);
+        navigation.navigate('DominantColor', {
+          uri: toUse.uri,
+          width: Math.max(1, toUse.width),
+          height: Math.max(1, toUse.height),
+        });
       } else {
-        navigation.navigate('ColorPicker', { uri: photo.uri, width: w, height: h });
+        sessionService.setCapturedPhoto(photo);
+        navigation.navigate('ColorPicker', {
+          uri: photo.uri,
+          width: Math.max(1, photo.width),
+          height: Math.max(1, photo.height),
+        });
       }
     } catch (e) {
       const msg = e instanceof Error ? e.message : t('camera.captureErrorGeneric');
@@ -122,7 +224,7 @@ export function CameraScreen({ route, navigation }: Props) {
 
   return (
     <View style={styles.container}>
-      <View style={styles.cameraContainer}>
+      <View style={styles.cameraContainer} onLayout={onCameraLayout}>
         <CameraView
           ref={cameraRef}
           style={StyleSheet.absoluteFill}
@@ -149,6 +251,63 @@ export function CameraScreen({ route, navigation }: Props) {
           >
             <Text style={styles.backPillText}>{t('common.back')}</Text>
           </Pressable>
+        ) : null}
+
+        {intent === 'save' && captureFrame ? (
+          <View style={styles.captureOverlayRoot} pointerEvents="box-none">
+            <View
+              pointerEvents="none"
+              style={[styles.captureMask, { top: 0, left: 0, right: 0, height: captureFrame.y }]}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.captureMask,
+                {
+                  top: captureFrame.y,
+                  left: 0,
+                  width: captureFrame.x,
+                  height: captureFrame.height,
+                },
+              ]}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.captureMask,
+                {
+                  top: captureFrame.y,
+                  left: captureFrame.x + captureFrame.width,
+                  right: 0,
+                  height: captureFrame.height,
+                },
+              ]}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.captureMask,
+                {
+                  top: captureFrame.y + captureFrame.height,
+                  left: 0,
+                  right: 0,
+                  bottom: 0,
+                },
+              ]}
+            />
+            <View
+              pointerEvents="none"
+              style={[
+                styles.captureFrameBorder,
+                {
+                  left: captureFrame.x,
+                  top: captureFrame.y,
+                  width: captureFrame.width,
+                  height: captureFrame.height,
+                },
+              ]}
+            />
+          </View>
         ) : null}
 
         <View style={[styles.topBar, { paddingTop: 12 + insets.top }]}>
@@ -226,6 +385,21 @@ const styles = StyleSheet.create({
     flex: 1,
     backgroundColor: '#000',
     position: 'relative',
+  },
+  captureOverlayRoot: {
+    ...StyleSheet.absoluteFillObject,
+    zIndex: 4,
+  },
+  captureMask: {
+    position: 'absolute',
+    backgroundColor: 'rgba(0,0,0,0.42)',
+  },
+  captureFrameBorder: {
+    position: 'absolute',
+    borderWidth: 2,
+    borderColor: 'rgba(255,255,255,0.55)',
+    borderRadius: 4,
+    backgroundColor: 'transparent',
   },
   backPillAbs: {
     position: 'absolute',

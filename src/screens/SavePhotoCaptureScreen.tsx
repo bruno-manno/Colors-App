@@ -16,18 +16,12 @@ import { useTranslation } from 'react-i18next';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
 import { createPhotoCapture } from '../services/photosApi';
+import { prepareImageForUpload } from '../services/saveCaptureProcessing';
 import { loadSavedUsername, saveUsernamePreference } from '../services/usernamePreference';
 import { sessionService } from '../services/sessionService';
 import { theme } from '../utils/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SavePhotoCapture'>;
-
-function guessMime(uri: string): string {
-  const lower = uri.toLowerCase();
-  if (lower.endsWith('.png')) return 'image/png';
-  if (lower.endsWith('.webp')) return 'image/webp';
-  return 'image/jpeg';
-}
 
 function parseTags(raw: string): string[] {
   return raw
@@ -79,8 +73,23 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
     setSaving(true);
     let imageBase64: string;
     try {
+      let uploadUri: string;
+      try {
+        const prepared = await prepareImageForUpload(uri);
+        uploadUri = prepared.uri;
+        const finalInfo = await FileSystem.getInfoAsync(uploadUri);
+        console.log('[SavePhotoCapture] finalImageBytesBeforeBase64', finalInfo.exists ? finalInfo.size : null, {
+          width: prepared.width,
+          height: prepared.height,
+        });
+      } catch (prepErr) {
+        console.log('[SavePhotoCapture] prepareImageForUpload threw', prepErr);
+        setSaving(false);
+        Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadBody'));
+        return;
+      }
       console.log('[SavePhotoCapture] onSave: before FileSystem.readAsStringAsync');
-      imageBase64 = await FileSystem.readAsStringAsync(uri, {
+      imageBase64 = await FileSystem.readAsStringAsync(uploadUri, {
         encoding: FileSystem.EncodingType.Base64,
       });
       console.log('[SavePhotoCapture] onSave: after readAsStringAsync', {
@@ -101,8 +110,12 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
       return;
     }
 
+    console.log('[SavePhotoCapture] base64LengthBeforeApi', imageBase64.length);
+
+    const uploadMime = 'image/jpeg';
+
     console.log('[SavePhotoCapture] onSave: before createPhotoCapture', {
-      mimeType: guessMime(uri),
+      mimeType: uploadMime,
       tagsCount: parseTags(tagsText).length,
       descriptionLen: description.trim().length,
       imageBase64Len: imageBase64.length,
@@ -112,7 +125,7 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
       name: title,
       description: description.trim(),
       tags: parseTags(tagsText),
-      mimeType: guessMime(uri),
+      mimeType: uploadMime,
       imageBase64,
       sampledHex: sampledHex ?? null,
     });
