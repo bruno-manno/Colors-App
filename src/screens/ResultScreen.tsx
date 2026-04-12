@@ -98,7 +98,7 @@ export function ResultScreen({ route, navigation }: Props) {
             <View style={styles.similarityBlock}>
               <Text style={styles.similarityValue}>{`${similarityPct}%`}</Text>
               <Text style={styles.similarityLabel}>similarity (perceptual ΔE)</Text>
-              <Text style={styles.distanceText}>{`ΔE: ${deltaEText} • ${result.label}`}</Text>
+              <Text style={styles.distanceText}>{`ΔE: ${deltaEText} • ${match.label}`}</Text>
               <View style={styles.barTrack}>
                 <View style={[styles.barFill, { width: `${similarityPct}%` }]} />
               </View>

@@ -48,13 +48,15 @@ export class ColorComparisonService {
     for (const sc of sourceColors) {
       for (const rc of referenceColors) {
         const comparison = this.compare(sc, rc);
-        results.push({
-          sourceColor: sc,
-          matchedColor: rc,
-          similarity: comparison.similarity,
-          distance: comparison.distance,
-          label: comparison.label,
-        });
+        if (!bestMatch || comparison.similarity > bestMatch.similarity) {
+          bestMatch = {
+            sourceColor: sc,
+            matchedColor: rc,
+            similarity: comparison.similarity,
+            distance: comparison.distance,
+            label: comparison.label,
+          };
+        }
       }
     }
 
