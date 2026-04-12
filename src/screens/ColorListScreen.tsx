@@ -21,6 +21,7 @@ import {
   submitPendingPhotoCapture,
   type SavedColor,
 } from '../services/savedColorsService';
+import { sessionService } from '../services/sessionService';
 import { theme } from '../utils/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'ColorList'>;
@@ -285,7 +286,10 @@ export function ColorListScreen({ navigation }: Props) {
           accessibilityRole="button"
           accessibilityLabel={t('colorList.captureColorA11y')}
           accessibilityHint={t('colorList.captureColorHint')}
-          onPress={() => navigation.navigate('Camera', { intent: 'save' })}
+          onPress={() => {
+            sessionService.reset();
+            navigation.navigate('Camera', { intent: 'compare' });
+          }}
           style={({ pressed }) => [styles.captureBtn, pressed ? styles.captureBtnPressed : null]}
         >
           <Text style={styles.captureBtnText}>{t('colorList.captureColor')}</Text>

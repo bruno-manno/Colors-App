@@ -52,7 +52,7 @@ export const en = {
     emptyLoggedFilter: 'Nothing in this filter yet.',
     captureColor: 'Capture color',
     captureColorA11y: 'Capture color',
-    captureColorHint: 'Opens the camera to capture a new color to save',
+    captureColorHint: 'Same as Take a photo: camera, then pick a color from the image',
     retryA11y: 'Retry loading saved colors',
     deleteA11y: 'Delete saved color {{name}}',
     deleteConfirmTitle: 'Delete color',
