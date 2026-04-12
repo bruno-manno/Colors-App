@@ -4,10 +4,15 @@ import express, { type Request, type Response } from 'express';
 import rateLimit from 'express-rate-limit';
 import mysql, { type ResultSetHeader, type RowDataPacket } from 'mysql2/promise';
 
+const mysqlUrl = process.env.MYSQL_URL?.trim() ?? '';
+
 if (process.env.NODE_ENV === 'production') {
   const pw = process.env.MYSQL_PASSWORD;
-  if (typeof pw !== 'string' || !pw.trim()) {
-    console.error('FATAL: MYSQL_PASSWORD must be set when NODE_ENV=production');
+  const hasPassword = typeof pw === 'string' && pw.trim().length > 0;
+  if (!mysqlUrl && !hasPassword) {
+    console.error(
+      'FATAL: set MYSQL_URL or MYSQL_PASSWORD (with MYSQL_HOST, etc.) when NODE_ENV=production',
+    );
     process.exit(1);
   }
 }
@@ -17,27 +22,28 @@ const API_KEY = process.env.API_KEY?.trim() ?? '';
 const CORS_ORIGIN = process.env.CORS_ORIGIN?.trim() ?? '';
 
 const mysqlHost = process.env.MYSQL_HOST ?? '127.0.0.1';
-if (
-  mysqlHost.includes('railway.internal') &&
-  (process.env.RENDER === 'true' || process.env.FLY_APP_NAME)
-) {
+const usesRailwayInternal = mysqlUrl
+  ? mysqlUrl.includes('railway.internal')
+  : mysqlHost.includes('railway.internal');
+if (usesRailwayInternal && (process.env.RENDER === 'true' || process.env.FLY_APP_NAME)) {
   console.error(
-    'FATAL: MYSQL_HOST is a Railway private hostname (.railway.internal). It only resolves inside Railway. ' +
-      'Point MYSQL_HOST (and MYSQL_PORT) at Railway’s public TCP proxy host from the service’s Connect tab, ' +
-      'or run this API on Railway next to the database.',
+    'FATAL: Database host is a Railway private hostname (.railway.internal). It only resolves inside Railway. ' +
+      'Use a public MYSQL_URL (or MYSQL_HOST) from the database Connect tab, or run this API on Railway.',
   );
   process.exit(1);
 }
 
-const pool = mysql.createPool({
-  host: mysqlHost,
-  port: Number(process.env.MYSQL_PORT) || 3306,
-  user: process.env.MYSQL_USER ?? 'root',
-  password: process.env.MYSQL_PASSWORD ?? '',
-  database: process.env.MYSQL_DATABASE ?? 'colors_app',
-  waitForConnections: true,
-  connectionLimit: 10,
-});
+const pool = mysqlUrl
+  ? mysql.createPool(mysqlUrl)
+  : mysql.createPool({
+      host: mysqlHost,
+      port: Number(process.env.MYSQL_PORT) || 3306,
+      user: process.env.MYSQL_USER ?? 'root',
+      password: process.env.MYSQL_PASSWORD ?? '',
+      database: process.env.MYSQL_DATABASE ?? 'colors_app',
+      waitForConnections: true,
+      connectionLimit: 10,
+    });
 
 const HEX_RE = /^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$/;
 
