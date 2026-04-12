@@ -43,7 +43,8 @@
           "photosPermission": "Allow access to your photos to pick an image for color comparison.",
           "cameraPermission": "Allow camera access to capture images for color sampling."
         }
-      ]
+      ],
+      "expo-localization"
     ],
     "web": {
       "favicon": "./assets/favicon.png"
