@@ -7,14 +7,7 @@ export interface CapturedPhoto {
   height: number;
 }
 
-export interface TakePhotoOptions {
-  shutterSound?: boolean;
-}
-
-export async function takePhoto(
-  cameraRef: RefObject<CameraView | null>,
-  options: TakePhotoOptions = {},
-): Promise<CapturedPhoto> {
+export async function takePhoto(cameraRef: RefObject<CameraView | null>): Promise<CapturedPhoto> {
   const camera = cameraRef.current;
   if (!camera) {
     throw new Error('Camera not ready');
@@ -22,7 +15,7 @@ export async function takePhoto(
 
   const photo = await camera.takePictureAsync({
     quality: 1,
-    shutterSound: options.shutterSound,
+    shutterSound: false,
     // POC: reduce latency by skipping extra processing when available.
     skipProcessing: true,
   });

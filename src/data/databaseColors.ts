@@ -1,10 +1,20 @@
+import colorNames from 'color-name';
 import type { Color } from '../types/color';
+import { rgbToHex } from '../utils/color';
 
-/** Mock database for palette matching (swap for NAMED_PALETTE or API later). */
-export const DATABASE_COLORS: Color[] = [
-  { name: 'Red', hex: '#FF0000', r: 255, g: 0, b: 0 },
-  { name: 'Green', hex: '#00FF00', r: 0, g: 255, b: 0 },
-  { name: 'Blue', hex: '#0000FF', r: 0, g: 0, b: 255 },
-  { name: 'Black', hex: '#000000', r: 0, g: 0, b: 0 },
-  { name: 'White', hex: '#FFFFFF', r: 255, g: 255, b: 255 },
-];
+function cssKeywordToLabel(key: string): string {
+  const spaced = key.replace(/(dark|light|pale|deep|medium|hot|dim|mid)(?=[a-z])/gi, '$1 ');
+  return spaced.replace(/\b\w/g, (c) => c.toUpperCase());
+}
+
+/** CSS named colors (~150) for local palette matching; saved colors are merged in `DatabaseColorSource`. */
+export const DATABASE_COLORS: Color[] = Object.entries(colorNames).map(([key, rgb]) => {
+  const [r, g, b] = rgb as [number, number, number];
+  return {
+    name: cssKeywordToLabel(key),
+    hex: rgbToHex({ r, g, b }),
+    r,
+    g,
+    b,
+  };
+});

@@ -1,15 +1,6 @@
 import { CameraView, type FlashMode, type FocusMode } from 'expo-camera';
 import { useEffect, useRef, useState } from 'react';
-import {
-  ActivityIndicator,
-  Alert,
-  Linking,
-  Pressable,
-  Switch,
-  StyleSheet,
-  Text,
-  View,
-} from 'react-native';
+import { ActivityIndicator, Alert, Linking, Pressable, StyleSheet, Text, View } from 'react-native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
@@ -30,7 +21,6 @@ export function CameraScreen({ route, navigation }: Props) {
 
   type FlashModeOption = Extract<FlashMode, 'auto' | 'on' | 'off'>;
   const [flashMode, setFlashMode] = useState<FlashModeOption>('auto');
-  const [captureSoundEnabled, setCaptureSoundEnabled] = useState(true);
 
   const [autofocusMode, setAutofocusMode] = useState<FocusMode>('off');
 
@@ -51,7 +41,7 @@ export function CameraScreen({ route, navigation }: Props) {
     setCaptureError(null);
     setCapturing(true);
     try {
-      const photo = await takePhoto(cameraRef, { shutterSound: captureSoundEnabled });
+      const photo = await takePhoto(cameraRef);
       sessionService.setCapturedPhoto(photo);
       const w = Math.max(1, photo.width);
       const h = Math.max(1, photo.height);
@@ -157,11 +147,6 @@ export function CameraScreen({ route, navigation }: Props) {
                 );
               })}
             </View>
-          </View>
-
-          <View style={styles.controlPill}>
-            <Text style={styles.controlLabel}>Capture sound</Text>
-            <Switch value={captureSoundEnabled} onValueChange={setCaptureSoundEnabled} />
           </View>
         </View>
 
