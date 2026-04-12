@@ -86,7 +86,7 @@ See [`src/config/env.ts`](src/config/env.ts).
 
 ### Server
 
-In [`server/`](server/), run `npm install`, copy [`server/.env.example`](server/.env.example) to `server/.env` and set `MYSQL_*`, optional `API_KEY`, `CORS_ORIGIN`, and `TRUST_PROXY`.
+In [`server/`](server/), run `npm install`, copy [`server/.env.example`](server/.env.example) to `server/.env` and set **`MYSQL_URL`** (recommended, e.g. `mysql://user:pass@host:3306/dbname`) or discrete `MYSQL_HOST` / `MYSQL_PORT` / `MYSQL_USER` / `MYSQL_PASSWORD` / `MYSQL_DATABASE`, plus optional `API_KEY`, `CORS_ORIGIN`, and `TRUST_PROXY`. Host, port, user, password, and database used by the pool are always taken from the parsed `MYSQL_URL` when it is set (see [`server/src/mysqlConnection.ts`](server/src/mysqlConnection.ts)).
 
 When `API_KEY` is set, all routes except `GET /health` require `Authorization: Bearer <key>` or `X-API-Key: <key>`.
 
