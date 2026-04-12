@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import type { RootStackParamList } from '../navigation/types';
 import { createDownscaledBitmap } from '../services/pixelSamplingService';
 import { createColor } from '../services/colorsApi';
+import { saveColor } from '../services/savedColorsService';
 import type { Rgb } from '../types/color';
 import { rgbToHex } from '../utils/color';
 import { suggestColorName } from '../utils/colorNameSuggestion';
@@ -34,6 +35,7 @@ export function DominantColorScreen({ route, navigation }: Props) {
   const [hex, setHex] = useState('');
   const [name, setName] = useState('');
   const [saving, setSaving] = useState(false);
+  const [savingLocal, setSavingLocal] = useState(false);
 
   useEffect(() => {
     let cancelled = false;
@@ -57,9 +59,12 @@ export function DominantColorScreen({ route, navigation }: Props) {
     };
   }, [uri]);
 
+  const resolvedTitle = () =>
+    dominantRgb ? name.trim() || suggestColorName(dominantRgb) : '';
+
   const onSave = async () => {
-    if (!dominantRgb || saving) return;
-    const finalName = name.trim() || suggestColorName(dominantRgb);
+    if (!dominantRgb || saving || savingLocal) return;
+    const finalName = resolvedTitle();
     setSaving(true);
     const res = await createColor({ name: finalName, hex });
     setSaving(false);
@@ -72,6 +77,24 @@ export function DominantColorScreen({ route, navigation }: Props) {
       return;
     }
     Alert.alert(t('dominantColor.alertSaveFailedTitle'), res.message);
+  };
+
+  const onSaveLocal = async () => {
+    if (!dominantRgb || saving || savingLocal) return;
+    const finalName = resolvedTitle();
+    setSavingLocal(true);
+    const res = await saveColor({
+      color: { ...dominantRgb, hex },
+      name: finalName,
+    });
+    setSavingLocal(false);
+    if (res.ok) {
+      Alert.alert(t('result.alertSavedTitle'), t('result.alertSavedBody', { hex: res.data.hex }), [
+        { text: t('common.ok'), onPress: () => navigation.navigate('ColorList') },
+      ]);
+      return;
+    }
+    Alert.alert(t('result.alertNotSavedTitle'), t(res.messageKey));
   };
 
   return (
@@ -135,17 +158,17 @@ export function DominantColorScreen({ route, navigation }: Props) {
               placeholderTextColor={theme.muted}
               style={styles.input}
               autoCapitalize="words"
-              editable={!saving}
+              editable={!saving && !savingLocal}
             />
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={t('dominantColor.saveColorA11y')}
               onPress={() => void onSave()}
-              disabled={saving}
+              disabled={saving || savingLocal}
               style={({ pressed }) => [
                 styles.saveBtn,
-                saving ? styles.saveBtnDisabled : null,
-                pressed && !saving ? styles.saveBtnPressed : null,
+                saving || savingLocal ? styles.saveBtnDisabled : null,
+                pressed && !(saving || savingLocal) ? styles.saveBtnPressed : null,
               ]}
             >
               {saving ? (
@@ -156,13 +179,30 @@ export function DominantColorScreen({ route, navigation }: Props) {
             </Pressable>
             <Pressable
               accessibilityRole="button"
+              accessibilityLabel={t('dominantColor.saveOnDeviceA11y')}
+              onPress={() => void onSaveLocal()}
+              disabled={saving || savingLocal}
+              style={({ pressed }) => [
+                styles.saveLocalBtn,
+                saving || savingLocal ? styles.saveLocalBtnDisabled : null,
+                pressed && !(saving || savingLocal) ? styles.saveLocalBtnPressed : null,
+              ]}
+            >
+              {savingLocal ? (
+                <ActivityIndicator color="#fff" />
+              ) : (
+                <Text style={styles.saveLocalBtnText}>{t('dominantColor.saveOnDevice')}</Text>
+              )}
+            </Pressable>
+            <Pressable
+              accessibilityRole="button"
               accessibilityLabel={t('dominantColor.logPhotoA11y')}
               onPress={() => navigation.navigate('SavePhotoCapture', { uri, sampledHex: hex })}
-              disabled={saving}
+              disabled={saving || savingLocal}
               style={({ pressed }) => [
                 styles.logPhotoBtn,
-                saving ? styles.logPhotoBtnDisabled : null,
-                pressed && !saving ? styles.logPhotoBtnPressed : null,
+                saving || savingLocal ? styles.logPhotoBtnDisabled : null,
+                pressed && !(saving || savingLocal) ? styles.logPhotoBtnPressed : null,
               ]}
             >
               <Text style={styles.logPhotoBtnText}>{t('dominantColor.logPhoto')}</Text>
@@ -265,6 +305,18 @@ const styles = StyleSheet.create({
   saveBtnDisabled: { opacity: 0.5 },
   saveBtnPressed: { opacity: 0.92 },
   saveBtnText: { color: '#000', fontSize: 17, fontWeight: '900' },
+  saveLocalBtn: {
+    minHeight: 48,
+    borderRadius: 14,
+    backgroundColor: 'rgba(255,255,255,0.12)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.2)',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  saveLocalBtnDisabled: { opacity: 0.45 },
+  saveLocalBtnPressed: { opacity: 0.9 },
+  saveLocalBtnText: { color: '#fff', fontSize: 16, fontWeight: '800' },
   logPhotoBtn: {
     minHeight: 48,
     borderRadius: 14,

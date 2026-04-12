@@ -7,6 +7,7 @@ import {
   ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native';
 import { useTranslation } from 'react-i18next';
@@ -23,6 +24,7 @@ import { DatabaseColorSource } from '../services/colorSources/DatabaseColorSourc
 import { ImageColorSource } from '../services/colorSources/ImageColorSource';
 import { saveColor } from '../services/savedColorsService';
 import { rgbToHex } from '../utils/color';
+import { suggestColorName } from '../utils/colorNameSuggestion';
 import { theme } from '../utils/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'Result'>;
@@ -35,9 +37,20 @@ export function ResultScreen({ route, navigation }: Props) {
   const [saving, setSaving] = useState(false);
   const [match, setMatch] = useState<BestColorMatch | null>(null);
   const [rankedMatches, setRankedMatches] = useState<RankedColorMatch[]>([]);
+  const [saveTitle, setSaveTitle] = useState('');
 
   const queryHex = selectedColor.hex ?? rgbToHex(selectedColor);
   const captureUri = useMemo(() => sessionService.getSession().capturedPhoto?.uri, []);
+
+  const suggestedSaveName = useMemo(
+    () =>
+      suggestColorName({
+        r: Math.round(selectedColor.r),
+        g: Math.round(selectedColor.g),
+        b: Math.round(selectedColor.b),
+      }),
+    [selectedColor.r, selectedColor.g, selectedColor.b],
+  );
 
   useEffect(() => {
     let cancelled = false;
@@ -157,17 +170,33 @@ export function ResultScreen({ route, navigation }: Props) {
           <Text style={styles.emptyText}>{t('result.empty')}</Text>
         )}
 
+        {!loading && result ? (
+          <View style={styles.saveTitleBlock}>
+            <Text style={styles.saveTitleLabel}>{t('result.saveTitleLabel')}</Text>
+            <TextInput
+              value={saveTitle}
+              onChangeText={setSaveTitle}
+              placeholder={suggestedSaveName}
+              placeholderTextColor={theme.muted}
+              style={styles.saveTitleInput}
+              autoCapitalize="words"
+              editable={!saving}
+              accessibilityLabel={t('result.saveTitleA11y')}
+            />
+            <Text style={styles.saveTitleHint}>{t('result.saveTitleHint')}</Text>
+          </View>
+        ) : null}
+
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={t('result.saveSelectedA11y')}
           disabled={saving}
           onPress={async () => {
             setSaving(true);
+            const name = saveTitle.trim() || suggestedSaveName;
             const saveResult = await saveColor({
               color: { ...selectedColor, hex: queryHex },
-              name: match?.matchedColor.name
-                ? `${match.matchedColor.name}${t('result.saveSampleSuffix')}`
-                : undefined,
+              name,
             });
             setSaving(false);
             if (saveResult.ok) {
@@ -271,6 +300,20 @@ const styles = StyleSheet.create({
   columnTitle: { color: theme.softText, fontSize: 13, fontWeight: '800' },
   hexVal: { color: '#fff', fontSize: 15, fontWeight: '800' },
   emptyText: { color: theme.muted, fontSize: 14, fontWeight: '600', textAlign: 'center' },
+  saveTitleBlock: { gap: 6, marginTop: 4 },
+  saveTitleLabel: { color: theme.softText, fontSize: 12, fontWeight: '800' },
+  saveTitleInput: {
+    backgroundColor: 'rgba(255,255,255,0.08)',
+    borderWidth: 1,
+    borderColor: 'rgba(255,255,255,0.14)',
+    borderRadius: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    color: theme.text,
+    fontSize: 16,
+    fontWeight: '600',
+  },
+  saveTitleHint: { color: theme.muted, fontSize: 11, fontWeight: '600', lineHeight: 16 },
   secondaryButton: {
     marginTop: 8,
     minHeight: 48,
