@@ -106,6 +106,14 @@ export function ColorPickerScreen({ route, navigation }: Props) {
     sampleAt(c.x, c.y);
   }, [bitmap, frameSize.w, frameSize.h, safeW, safeH, sampleAt]);
 
+  /** S/M/L only updated `regionSize`; the last sample must be recomputed at the same point. */
+  useEffect(() => {
+    if (!touchPos) return;
+    sampleAt(touchPos.x, touchPos.y);
+    // Intentionally omit touchPos: it changes every drag; we only react to region / sample fn changes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- re-sample when area size (or mapping) changes, not on every pan tick
+  }, [regionSize, sampleAt]);
+
   const panResponder = useMemo(
     () =>
       PanResponder.create({
