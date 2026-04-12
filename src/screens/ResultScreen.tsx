@@ -142,6 +142,8 @@ export function ResultScreen({ route, navigation }: Props) {
         )}
 
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Save selected color on this device"
           disabled={saving}
           onPress={async () => {
             setSaving(true);
@@ -164,6 +166,8 @@ export function ResultScreen({ route, navigation }: Props) {
 
         {captureUri ? (
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Log photo to server"
             onPress={() =>
               navigation.navigate('SavePhotoCapture', { uri: captureUri, sampledHex: queryHex })
             }
@@ -174,6 +178,8 @@ export function ResultScreen({ route, navigation }: Props) {
         ) : null}
 
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back to Home"
           onPress={() => {
             sessionService.reset();
             navigation.navigate('Home');

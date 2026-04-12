@@ -75,7 +75,13 @@ export function DominantColorScreen({ route, navigation }: Props) {
   return (
     <View style={styles.root}>
       <View style={[styles.topBar, { paddingTop: 8 + insets.top }]}>
-        <Pressable onPress={() => navigation.goBack()} hitSlop={12} style={styles.backPill}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={() => navigation.goBack()}
+          hitSlop={12}
+          style={styles.backPill}
+        >
           <Text style={styles.backText}>Back</Text>
         </Pressable>
         <Text style={styles.title}>Save color</Text>
@@ -97,7 +103,12 @@ export function DominantColorScreen({ route, navigation }: Props) {
         {status === 'error' ? (
           <View style={styles.statusOverlay}>
             <Text style={styles.errorText}>Could not analyze this image.</Text>
-            <Pressable onPress={() => navigation.goBack()} style={styles.retryButton}>
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Go back"
+              onPress={() => navigation.goBack()}
+              style={styles.retryButton}
+            >
               <Text style={styles.retryButtonText}>Go back</Text>
             </Pressable>
           </View>
@@ -125,6 +136,8 @@ export function DominantColorScreen({ route, navigation }: Props) {
               editable={!saving}
             />
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Save color to server"
               onPress={() => void onSave()}
               disabled={saving}
               style={({ pressed }) => [
@@ -140,6 +153,8 @@ export function DominantColorScreen({ route, navigation }: Props) {
               )}
             </Pressable>
             <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Log photo to server"
               onPress={() => navigation.navigate('SavePhotoCapture', { uri, sampledHex: hex })}
               disabled={saving}
               style={({ pressed }) => [

@@ -95,16 +95,20 @@ export function HomeScreen({ navigation }: Props) {
 
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="My saved colors"
+        accessibilityHint="Opens your list of colors saved on this device"
         disabled={busy}
         onPress={openSavedColors}
         style={styles.tertiaryButton}
       >
         <Text style={styles.tertiaryButtonText}>My saved colors</Text>
-        <Text style={styles.tertiarySub}>List, capture, and save to your database</Text>
+        <Text style={styles.tertiarySub}>On-device list; optional server when you save or log captures</Text>
       </Pressable>
 
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="Take a photo"
+        accessibilityHint="Opens the camera to capture a photo and pick colors"
         disabled={busy}
         onPress={startCameraFlow}
         style={styles.primaryButton}
@@ -115,6 +119,8 @@ export function HomeScreen({ navigation }: Props) {
 
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="Choose from gallery"
+        accessibilityHint="Pick an image to sample colors with the loupe"
         disabled={busy}
         onPress={() => void startGalleryFlow()}
         style={styles.secondaryButton}
@@ -131,6 +137,8 @@ export function HomeScreen({ navigation }: Props) {
 
       <Pressable
         accessibilityRole="button"
+        accessibilityLabel="Try demo photo"
+        accessibilityHint="Uses a bundled sample image without using the camera"
         disabled={busy}
         onPress={openDemoPhoto}
         style={styles.secondaryButton}

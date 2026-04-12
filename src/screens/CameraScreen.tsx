@@ -85,11 +85,21 @@ export function CameraScreen({ route, navigation }: Props) {
             : 'Camera access was denied. Enable it in system settings to use this path.'}
         </Text>
         {canAskAgain ? (
-          <Pressable onPress={() => void requestPermission()} style={styles.permissionButton}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Grant camera permission"
+            onPress={() => void requestPermission()}
+            style={styles.permissionButton}
+          >
             <Text style={styles.permissionButtonText}>Grant permission</Text>
           </Pressable>
         ) : (
-          <Pressable onPress={() => void Linking.openSettings()} style={styles.permissionButton}>
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Open system settings"
+            onPress={() => void Linking.openSettings()}
+            style={styles.permissionButton}
+          >
             <Text style={styles.permissionButtonText}>Open settings</Text>
           </Pressable>
         )}
@@ -110,12 +120,16 @@ export function CameraScreen({ route, navigation }: Props) {
 
         <Pressable
           style={StyleSheet.absoluteFill}
+          accessibilityLabel="Camera preview"
+          accessibilityHint="Tap to focus the camera"
           onPressIn={onFocusTapIn}
           disabled={!granted || capturing}
         />
 
         {intent === 'save' ? (
           <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Back"
             onPress={() => navigation.goBack()}
             hitSlop={12}
             style={[styles.backPillAbs, { top: 12 + insets.top }]}
@@ -133,6 +147,8 @@ export function CameraScreen({ route, navigation }: Props) {
                 return (
                   <Pressable
                     key={mode}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Flash ${mode === 'auto' ? 'automatic' : mode === 'on' ? 'on' : 'off'}`}
                     onPress={() => setFlashMode(mode)}
                     style={({ pressed }) => [
                       styles.segment,
@@ -158,6 +174,8 @@ export function CameraScreen({ route, navigation }: Props) {
           ) : null}
           <Pressable
             accessibilityRole="button"
+            accessibilityLabel={capturing ? 'Capturing photo' : 'Shutter'}
+            accessibilityHint="Captures a photo"
             onPress={() => void onCapture()}
             disabled={capturing}
             style={({ pressed }) => [

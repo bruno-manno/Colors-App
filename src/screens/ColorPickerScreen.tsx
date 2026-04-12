@@ -141,6 +141,8 @@ export function ColorPickerScreen({ route, navigation }: Props) {
     <View style={styles.root}>
       <View style={[styles.topBar, { paddingTop: 8 + insets.top }]}>
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
           onPress={() => navigation.goBack()}
           hitSlop={12}
           style={styles.backPill}
@@ -179,14 +181,19 @@ export function ColorPickerScreen({ route, navigation }: Props) {
           {samplerStatus === 'loading' ? (
             <View pointerEvents="none" style={styles.statusPill}>
               <ActivityIndicator color="#fff" size="small" />
-              <Text style={styles.statusText}> Preparing image…</Text>
+              <Text style={styles.statusText}>Preparing image…</Text>
             </View>
           ) : null}
 
           {samplerStatus === 'error' ? (
             <View style={styles.errorOverlay}>
               <Text style={styles.errorText}>Could not load this image for sampling.</Text>
-              <Pressable onPress={() => setRetryKey((k) => k + 1)} style={styles.retryButton}>
+              <Pressable
+                accessibilityRole="button"
+                accessibilityLabel="Retry loading image"
+                onPress={() => setRetryKey((k) => k + 1)}
+                style={styles.retryButton}
+              >
                 <Text style={styles.retryButtonText}>Retry</Text>
               </Pressable>
             </View>
@@ -214,6 +221,8 @@ export function ColorPickerScreen({ route, navigation }: Props) {
             return (
               <Pressable
                 key={entry.label}
+                accessibilityRole="button"
+                accessibilityLabel={`Sampling patch size ${entry.label}`}
                 onPress={() => setRegionSize(entry.value)}
                 style={[styles.sizePill, active ? styles.sizePillActive : null]}
               >
@@ -232,6 +241,9 @@ export function ColorPickerScreen({ route, navigation }: Props) {
           </View>
         </View>
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Confirm color"
+          accessibilityHint="Continues to compare your color to the palette"
           disabled={!canConfirm}
           onPress={() => {
             if (!selectedColor?.hex) return;

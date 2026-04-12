@@ -104,7 +104,13 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
   return (
     <View style={styles.root}>
       <View style={[styles.topBar, { paddingTop: 8 + insets.top }]}>
-        <Pressable onPress={() => navigation.goBack()} hitSlop={12} style={styles.backPill}>
+        <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Back"
+          onPress={() => navigation.goBack()}
+          hitSlop={12}
+          style={styles.backPill}
+        >
           <Text style={styles.backText}>Back</Text>
         </Pressable>
         <Text style={styles.title}>Log photo</Text>
@@ -171,6 +177,8 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
         </Text>
 
         <Pressable
+          accessibilityRole="button"
+          accessibilityLabel="Submit photo log to server"
           onPress={() => void onSave()}
           disabled={saving}
           style={({ pressed }) => [
@@ -182,7 +190,7 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
           {saving ? (
             <ActivityIndicator color="#000" />
           ) : (
-            <Text style={styles.saveButtonText}>Save to database</Text>
+            <Text style={styles.saveButtonText}>Submit to server</Text>
           )}
         </Pressable>
       </ScrollView>
