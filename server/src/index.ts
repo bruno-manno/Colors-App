@@ -1,9 +1,20 @@
 import 'dotenv/config';
 import cors from 'cors';
 import express, { type Request, type Response } from 'express';
+import rateLimit from 'express-rate-limit';
 import mysql, { type ResultSetHeader, type RowDataPacket } from 'mysql2/promise';
 
+if (process.env.NODE_ENV === 'production') {
+  const pw = process.env.MYSQL_PASSWORD;
+  if (typeof pw !== 'string' || !pw.trim()) {
+    console.error('FATAL: MYSQL_PASSWORD must be set when NODE_ENV=production');
+    process.exit(1);
+  }
+}
+
 const PORT = Number(process.env.PORT) || 3000;
+const API_KEY = process.env.API_KEY?.trim() ?? '';
+const CORS_ORIGIN = process.env.CORS_ORIGIN?.trim() ?? '';
 
 const pool = mysql.createPool({
   host: process.env.MYSQL_HOST ?? '127.0.0.1',
@@ -16,6 +27,13 @@ const pool = mysql.createPool({
 });
 
 const HEX_RE = /^#([0-9A-Fa-f]{6}|[0-9A-Fa-f]{3})$/;
+
+const MAX_USERNAME_LEN = 128;
+const MAX_COLOR_NAME_LEN = 255;
+const MAX_PHOTO_NAME_LEN = 255;
+const MAX_DESCRIPTION_LEN = 10_000;
+const MAX_TAGS = 20;
+const MAX_TAG_LEN = 64;
 
 function normalizeHex(input: string): string | null {
   const raw = input.trim();
@@ -30,9 +48,87 @@ function normalizeHex(input: string): string | null {
   return `#${s}`.toUpperCase();
 }
 
+function detectImageMime(buf: Buffer): 'image/jpeg' | 'image/png' | 'image/webp' | null {
+  if (buf.length < 12) return null;
+  if (buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'image/jpeg';
+  if (
+    buf[0] === 0x89 &&
+    buf[1] === 0x50 &&
+    buf[2] === 0x4e &&
+    buf[3] === 0x47 &&
+    buf[4] === 0x0d &&
+    buf[5] === 0x0a &&
+    buf[6] === 0x1a &&
+    buf[7] === 0x0a
+  ) {
+    return 'image/png';
+  }
+  if (buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') {
+    return 'image/webp';
+  }
+  return null;
+}
+
+function parseTags(input: unknown): string[] {
+  if (!Array.isArray(input)) return [];
+  const out: string[] = [];
+  for (const item of input) {
+    if (out.length >= MAX_TAGS) break;
+    if (typeof item !== 'string') continue;
+    const t = item.trim().slice(0, MAX_TAG_LEN);
+    if (t) out.push(t);
+  }
+  return out;
+}
+
 const app = express();
-app.use(cors());
-app.use(express.json({ limit: '24mb' }));
+if (process.env.TRUST_PROXY === '1' || process.env.TRUST_PROXY === 'true') {
+  app.set('trust proxy', 1);
+}
+app.use(CORS_ORIGIN ? cors({ origin: CORS_ORIGIN }) : cors());
+
+/** ~20 MiB binary as base64 plus JSON wrapper */
+app.use(express.json({ limit: '28mb' }));
+
+app.use(
+  rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 300,
+    standardHeaders: true,
+    legacyHeaders: false,
+  }),
+);
+
+const photoLimiter = rateLimit({
+  windowMs: 60 * 1000,
+  max: 40,
+  standardHeaders: true,
+  legacyHeaders: false,
+});
+
+function requireApiKeyUnlessHealth(req: Request, res: Response, next: () => void): void {
+  if (!API_KEY) {
+    next();
+    return;
+  }
+  if (req.method === 'GET' && req.path === '/health') {
+    next();
+    return;
+  }
+  const auth = req.headers.authorization;
+  const bearer = typeof auth === 'string' && auth.startsWith('Bearer ') ? auth.slice(7).trim() : '';
+  const rawKey = req.headers['x-api-key'];
+  const headerKey =
+    typeof rawKey === 'string' ? rawKey.trim() : Array.isArray(rawKey) ? (rawKey[0]?.trim() ?? '') : '';
+  const token = bearer || headerKey;
+  if (token === API_KEY) {
+    next();
+    return;
+  }
+  res.status(401).json({ error: 'Unauthorized' });
+}
+
+app.use(requireApiKeyUnlessHealth);
 
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 
@@ -54,7 +150,8 @@ app.get('/colors', async (_req: Request, res: Response) => {
 
 app.post('/colors', async (req: Request, res: Response) => {
   try {
-    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const nameRaw = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const name = nameRaw.slice(0, MAX_COLOR_NAME_LEN);
     const hexNorm = typeof req.body?.hex === 'string' ? normalizeHex(req.body.hex) : null;
     if (!name) {
       res.status(400).json({ error: 'name is required' });
@@ -80,29 +177,20 @@ app.post('/colors', async (req: Request, res: Response) => {
   }
 });
 
-function parseTags(input: unknown): string[] {
-  if (!Array.isArray(input)) return [];
-  const out: string[] = [];
-  for (const item of input) {
-    if (typeof item !== 'string') continue;
-    const t = item.trim();
-    if (t) out.push(t);
-  }
-  return out;
-}
-
-app.post('/photo-captures', async (req: Request, res: Response) => {
+app.post('/photo-captures', photoLimiter, async (req: Request, res: Response) => {
   try {
     const usernameRaw = typeof req.body?.username === 'string' ? req.body.username.trim() : '';
-    const name = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
-    const description =
+    const username = (usernameRaw || 'anonymous').slice(0, MAX_USERNAME_LEN);
+    const nameRaw = typeof req.body?.name === 'string' ? req.body.name.trim() : '';
+    const name = nameRaw.slice(0, MAX_PHOTO_NAME_LEN);
+    const descriptionRaw =
       typeof req.body?.description === 'string' ? req.body.description.trim() : '';
+    const description = descriptionRaw.slice(0, MAX_DESCRIPTION_LEN);
     const mimeRaw = typeof req.body?.mimeType === 'string' ? req.body.mimeType.trim() : '';
     const imageB64 = typeof req.body?.imageBase64 === 'string' ? req.body.imageBase64.trim() : '';
     const sampledHex =
       typeof req.body?.sampledHex === 'string' ? normalizeHex(req.body.sampledHex) : null;
 
-    const username = usernameRaw || 'anonymous';
     if (!name) {
       res.status(400).json({ error: 'name is required' });
       return;
@@ -128,9 +216,28 @@ app.post('/photo-captures', async (req: Request, res: Response) => {
       return;
     }
 
+    const detected = detectImageMime(buf);
+    if (!detected) {
+      res.status(400).json({ error: 'image must be JPEG, PNG, or WebP (by file content)' });
+      return;
+    }
+
     const allowedMime = new Set(['image/jpeg', 'image/png', 'image/webp']);
-    const mimeType =
-      mimeRaw && allowedMime.has(mimeRaw.toLowerCase()) ? mimeRaw.toLowerCase() : 'image/jpeg';
+    if (mimeRaw) {
+      const lower = mimeRaw.toLowerCase();
+      if (!allowedMime.has(lower)) {
+        res.status(400).json({ error: 'mimeType must be image/jpeg, image/png, or image/webp' });
+        return;
+      }
+      if (lower !== detected) {
+        res.status(400).json({
+          error: `mimeType does not match image bytes (detected ${detected})`,
+        });
+        return;
+      }
+    }
+
+    const mimeType = detected;
 
     const tags = parseTags(req.body?.tags);
     const tagsJson = JSON.stringify(tags);
