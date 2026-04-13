@@ -33,23 +33,6 @@ export function HomeScreen({ navigation }: Props) {
     navigation.navigate('ColorList');
   };
 
-  const openDemoPhoto = () => {
-    const src = Image.resolveAssetSource(require('../../assets/demo/demo-a.png'));
-    if (!src?.uri) {
-      Alert.alert(t('home.alertDemoTitle'), t('home.alertDemoMissing'));
-      return;
-    }
-    const w = Math.max(1, src.width ?? 1);
-    const h = Math.max(1, src.height ?? 1);
-    sessionService.reset();
-    sessionService.setCapturedPhoto({ uri: src.uri, width: w, height: h });
-    navigation.navigate('ColorPicker', {
-      uri: src.uri,
-      width: w,
-      height: h,
-    });
-  };
-
   const startGalleryFlow = async () => {
     setBusy(true);
     try {
@@ -142,17 +125,6 @@ export function HomeScreen({ navigation }: Props) {
         )}
       </Pressable>
 
-      <Pressable
-        accessibilityRole="button"
-        accessibilityLabel={t('home.demoA11y')}
-        accessibilityHint={t('home.demoHint')}
-        disabled={busy}
-        onPress={openDemoPhoto}
-        style={styles.secondaryButton}
-      >
-        <Text style={styles.secondaryButtonText}>{t('home.demoTitle')}</Text>
-        <Text style={styles.secondarySub}>{t('home.demoSub')}</Text>
-      </Pressable>
     </ScrollView>
   );
 }

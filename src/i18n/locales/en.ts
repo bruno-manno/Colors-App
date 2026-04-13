@@ -33,12 +33,6 @@ export const en = {
     gallerySub: 'One image, then pick your color',
     galleryA11y: 'Choose from gallery',
     galleryHint: 'Pick an image to sample colors with the loupe',
-    demoTitle: 'Try demo photo',
-    demoSub: 'Bundled image — no camera needed',
-    demoA11y: 'Try demo photo',
-    demoHint: 'Uses a bundled sample image without using the camera',
-    alertDemoTitle: 'Demo',
-    alertDemoMissing: 'Sample image is missing from the app bundle.',
     alertPhotosTitle: 'Photos',
     alertPhotosBody:
       'Photo access is needed to pick an image. You can enable it in system settings.',
