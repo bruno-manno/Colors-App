@@ -20,6 +20,9 @@
     "production": {
       "android": {
         "buildType": "app-bundle"
+      },
+      "env": {
+        "EXPO_PUBLIC_API_URL": "https://colors-app-0ffe.onrender.com"
       }
     }
   },
