@@ -113,18 +113,19 @@ export function CameraScreen({ route, navigation }: Props) {
       const photo = await takePhoto(cameraRef, { forSaveCapture: intent === 'save' });
 
       if (intent === 'save') {
-        try {
-          const rawInfo = await FileSystem.getInfoAsync(photo.uri);
-          console.log(
-            '[SaveCapture] originalImageBytes',
-            rawInfo.exists ? rawInfo.size : null,
-            { width: photo.width, height: photo.height },
-          );
-        } catch {
-          console.log('[SaveCapture] originalImageBytes', null, {
-            width: photo.width,
-            height: photo.height,
-          });
+        if (__DEV__) {
+          try {
+            const rawInfo = await FileSystem.getInfoAsync(photo.uri);
+            console.log('[SaveCapture] original bytes', rawInfo.exists ? rawInfo.size : null, {
+              width: photo.width,
+              height: photo.height,
+            });
+          } catch {
+            console.log('[SaveCapture] original bytes', null, {
+              width: photo.width,
+              height: photo.height,
+            });
+          }
         }
 
         let toUse = photo;
@@ -137,20 +138,21 @@ export function CameraScreen({ route, navigation }: Props) {
             frame,
           });
           toUse = await processSaveCapture(photo.uri, crop);
-          try {
-            const croppedInfo = await FileSystem.getInfoAsync(toUse.uri);
-            console.log(
-              '[SaveCapture] croppedImageBytes',
-              croppedInfo.exists ? croppedInfo.size : null,
-              { width: toUse.width, height: toUse.height },
-            );
-          } catch {
-            console.log('[SaveCapture] croppedImageBytes', null, {
-              width: toUse.width,
-              height: toUse.height,
-            });
+          if (__DEV__) {
+            try {
+              const croppedInfo = await FileSystem.getInfoAsync(toUse.uri);
+              console.log('[SaveCapture] cropped bytes', croppedInfo.exists ? croppedInfo.size : null, {
+                width: toUse.width,
+                height: toUse.height,
+              });
+            } catch {
+              console.log('[SaveCapture] cropped bytes', null, {
+                width: toUse.width,
+                height: toUse.height,
+              });
+            }
           }
-        } else {
+        } else if (__DEV__) {
           console.log('[SaveCapture] skip crop — missing layout or frame');
         }
         sessionService.setCapturedPhoto(toUse);

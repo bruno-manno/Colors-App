@@ -345,5 +345,5 @@ app.delete('/colors/:id', async (req: Request, res: Response) => {
 });
 
 app.listen(PORT, () => {
-  console.log(`Colors API listening on http://localhost:${PORT}`);
+  console.log(`Colors API listening on port ${PORT}`);
 });

@@ -75,7 +75,9 @@ export function DominantColorScreen({ route, navigation }: Props) {
         serverColorId: res.data.id,
       });
       if (!local.ok && local.messageKey !== 'savedColors.errors.duplicate') {
-        console.warn('[DominantColor] local mirror after server save failed', local.messageKey);
+        if (__DEV__) {
+          console.warn('[DominantColor] local mirror after server save failed', local.messageKey);
+        }
       }
       navigation.navigate('ColorList');
       return;

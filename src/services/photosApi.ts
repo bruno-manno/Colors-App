@@ -52,16 +52,9 @@ export async function createPhotoCapture(
   input: PhotoCaptureInput,
 ): Promise<PhotosApiResult<PhotoCaptureCreated>> {
   const url = `${base()}/photo-captures`;
-  console.log('[photosApi.createPhotoCapture] enter', {
-    url,
-    usernameLen: input.username.trim().length,
-    nameLen: input.name.trim().length,
-    descriptionLen: input.description.trim().length,
-    tagsCount: input.tags.length,
-    mimeType: input.mimeType,
-    imageBase64Len: input.imageBase64.length,
-    sampledHex: input.sampledHex?.trim() || null,
-  });
+  if (__DEV__) {
+    console.log('[photosApi.createPhotoCapture] request', { url });
+  }
   try {
     let payload: string;
     try {
@@ -74,33 +67,26 @@ export async function createPhotoCapture(
         imageBase64: input.imageBase64,
         sampledHex: input.sampledHex?.trim() || undefined,
       });
-      console.log('[photosApi.createPhotoCapture] JSON.stringify ok', { payloadLen: payload.length });
     } catch (stringifyErr) {
-      console.log('[photosApi.createPhotoCapture] JSON.stringify threw (request body not built)', stringifyErr);
+      if (__DEV__) {
+        console.log('[photosApi.createPhotoCapture] JSON.stringify failed', stringifyErr);
+      }
       throw stringifyErr;
     }
-    console.log('[photosApi.createPhotoCapture] before fetch');
     const res = await fetch(url, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', ...getApiAuthHeaders() },
       body: payload,
     });
-    console.log('[photosApi.createPhotoCapture] after fetch', {
-      status: res.status,
-      ok: res.ok,
-      statusText: res.statusText,
-    });
+    if (__DEV__) {
+      console.log('[photosApi.createPhotoCapture] response', { status: res.status, ok: res.ok });
+    }
     const body = await parseJson(res);
-    console.log('[photosApi.createPhotoCapture] after parseJson', {
-      bodyType: body === null ? 'null' : typeof body,
-      bodyKeys: body && typeof body === 'object' ? Object.keys(body as object) : [],
-    });
     if (!res.ok) {
       const message = errorMessage(body, i18n.t('api.couldNotSavePhoto'));
-      console.log('[photosApi.createPhotoCapture] branch: !res.ok — returning error', {
-        status: res.status,
-        message,
-      });
+      if (__DEV__) {
+        console.log('[photosApi.createPhotoCapture] error body', { status: res.status, message });
+      }
       return {
         ok: false,
         status: res.status,
@@ -108,7 +94,9 @@ export async function createPhotoCapture(
       };
     }
     if (!body || typeof body !== 'object') {
-      console.log('[photosApi.createPhotoCapture] branch: invalid body shape after ok response');
+      if (__DEV__) {
+        console.log('[photosApi.createPhotoCapture] invalid ok body shape');
+      }
       return { ok: false, status: res.status, message: i18n.t('api.invalidResponse') };
     }
     const o = body as Record<string, unknown>;
@@ -119,13 +107,9 @@ export async function createPhotoCapture(
       !Array.isArray(o.tags) ||
       typeof o.mimeType !== 'string'
     ) {
-      console.log('[photosApi.createPhotoCapture] branch: response schema validation failed', {
-        idType: typeof o.id,
-        usernameType: typeof o.username,
-        nameType: typeof o.name,
-        tagsIsArray: Array.isArray(o.tags),
-        mimeTypeType: typeof o.mimeType,
-      });
+      if (__DEV__) {
+        console.log('[photosApi.createPhotoCapture] schema validation failed');
+      }
       return { ok: false, status: res.status, message: i18n.t('api.invalidResponse') };
     }
     const data: PhotoCaptureCreated = {
@@ -137,10 +121,14 @@ export async function createPhotoCapture(
       mimeType: o.mimeType,
       sampledHex: typeof o.sampledHex === 'string' ? o.sampledHex : null,
     };
-    console.log('[photosApi.createPhotoCapture] success', { id: data.id });
+    if (__DEV__) {
+      console.log('[photosApi.createPhotoCapture] success', { id: data.id });
+    }
     return { ok: true, data };
   } catch (e) {
-    console.log('[photosApi.createPhotoCapture] outer catch (fetch/network/parse failure)', e);
+    if (__DEV__) {
+      console.log('[photosApi.createPhotoCapture] network/parse failure', e);
+    }
     return { ok: false, status: 0, message: i18n.t('api.networkError') };
   }
 }

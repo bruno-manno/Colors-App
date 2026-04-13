@@ -52,32 +52,41 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
       const prepared = await prepareImageForUpload(uri);
       return prepared.uri;
     } catch (prepErr) {
-      console.log('[SavePhotoCapture] prepareImageForUpload threw', prepErr);
+      if (__DEV__) {
+        console.log('[SavePhotoCapture] prepareImageForUpload threw', prepErr);
+      }
       Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadBody'));
       return null;
     }
   };
 
   const onSave = async () => {
-    console.log('[SavePhotoCapture] onSave: enter', { saving });
+    if (__DEV__) {
+      console.log('[SavePhotoCapture] onSave: enter', { saving });
+    }
     if (saving || savingLocal) {
-      console.log('[SavePhotoCapture] onSave: exit early — already saving');
+      if (__DEV__) {
+        console.log('[SavePhotoCapture] onSave: exit early — already saving');
+      }
       return;
     }
     const title = name.trim();
     if (!title) {
-      console.log('[SavePhotoCapture] onSave: exit early — empty title');
+      if (__DEV__) {
+        console.log('[SavePhotoCapture] onSave: exit early — empty title');
+      }
       Alert.alert(t('savePhoto.alertNameTitle'), t('savePhoto.alertNameBody'));
       return;
     }
     const user = username.trim() || 'anonymous';
     const tags = parseTagsFromRawText(tagsText);
-    console.log('[SavePhotoCapture] onSave: passed validation', {
-      titleLen: title.length,
-      user,
-      uriPrefix: uri.slice(0, 48),
-      sampledHex: sampledHex ?? null,
-    });
+    if (__DEV__) {
+      console.log('[SavePhotoCapture] onSave: passed validation', {
+        titleLen: title.length,
+        tagsCount: tags.length,
+        hasSampledHex: Boolean(sampledHex),
+      });
+    }
     setSaving(true);
     let uploadUri: string | null = null;
     try {
@@ -87,35 +96,38 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
         return;
       }
       const finalInfo = await FileSystem.getInfoAsync(uploadUri);
-      console.log('[SavePhotoCapture] finalImageBytesBeforeBase64', finalInfo.exists ? finalInfo.size : null);
+      if (__DEV__) {
+        console.log('[SavePhotoCapture] prepared file size', finalInfo.exists ? finalInfo.size : null);
+      }
 
-      console.log('[SavePhotoCapture] onSave: before FileSystem.readAsStringAsync');
+      if (__DEV__) {
+        console.log('[SavePhotoCapture] onSave: before FileSystem.readAsStringAsync');
+      }
       const imageBase64 = await FileSystem.readAsStringAsync(uploadUri, {
         encoding: FileSystem.EncodingType.Base64,
       });
-      console.log('[SavePhotoCapture] onSave: after readAsStringAsync', {
-        imageBase64Len: imageBase64?.length ?? 0,
-      });
+      if (__DEV__) {
+        console.log('[SavePhotoCapture] onSave: after readAsStringAsync');
+      }
 
       if (!imageBase64 || imageBase64.length < 32) {
-        console.log('[SavePhotoCapture] onSave: exit — imageBase64 missing or too short', {
-          imageBase64Len: imageBase64?.length ?? 0,
-        });
+        if (__DEV__) {
+          console.log('[SavePhotoCapture] onSave: exit — image read too short');
+        }
         setSaving(false);
         Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadEmpty'));
         return;
       }
 
-      console.log('[SavePhotoCapture] base64LengthBeforeApi', imageBase64.length);
-
       const uploadMime = 'image/jpeg';
 
-      console.log('[SavePhotoCapture] onSave: before createPhotoCapture', {
-        mimeType: uploadMime,
-        tagsCount: tags.length,
-        descriptionLen: description.trim().length,
-        imageBase64Len: imageBase64.length,
-      });
+      if (__DEV__) {
+        console.log('[SavePhotoCapture] onSave: before createPhotoCapture', {
+          mimeType: uploadMime,
+          tagsCount: tags.length,
+          descriptionLen: description.trim().length,
+        });
+      }
       const res = await createPhotoCapture({
         username: user,
         name: title,
@@ -125,13 +137,17 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
         imageBase64,
         sampledHex: sampledHex ?? null,
       });
-      console.log('[SavePhotoCapture] onSave: after createPhotoCapture', {
-        ok: res.ok,
-        ...(res.ok ? {} : { status: res.status, message: res.message }),
-      });
+      if (__DEV__) {
+        console.log('[SavePhotoCapture] onSave: after createPhotoCapture', {
+          ok: res.ok,
+          ...(res.ok ? {} : { status: res.status, message: res.message }),
+        });
+      }
       if (!res.ok) {
         setSaving(false);
-        console.log('[SavePhotoCapture] onSave: showing save-failed alert');
+        if (__DEV__) {
+          console.log('[SavePhotoCapture] onSave: showing save-failed alert');
+        }
         Alert.alert(t('savePhoto.alertSaveFailedTitle'), res.message);
         return;
       }
@@ -146,7 +162,9 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
         serverCaptureId: res.data.id,
       });
       if (!local.ok) {
-        console.warn('[SavePhotoCapture] server OK but local list mirror failed', local.messageKey);
+        if (__DEV__) {
+          console.warn('[SavePhotoCapture] server OK but local list mirror failed', local.messageKey);
+        }
       }
 
       setSaving(false);
@@ -156,7 +174,9 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
         { text: t('common.ok'), onPress: () => navigation.navigate('Home') },
       ]);
     } catch (readErr) {
-      console.log('[SavePhotoCapture] onSave: readAsStringAsync threw', readErr);
+      if (__DEV__) {
+        console.log('[SavePhotoCapture] onSave: readAsStringAsync threw', readErr);
+      }
       setSaving(false);
       Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadBody'));
     }
@@ -196,7 +216,9 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
         { text: t('common.ok'), onPress: () => navigation.navigate('ColorList') },
       ]);
     } catch (e) {
-      console.warn('[SavePhotoCapture] onSaveLocalOnly', e);
+      if (__DEV__) {
+        console.warn('[SavePhotoCapture] onSaveLocalOnly', e);
+      }
       setSavingLocal(false);
       Alert.alert(t('savePhoto.alertReadTitle'), t('savePhoto.alertReadBody'));
     }

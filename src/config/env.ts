@@ -1,10 +1,13 @@
 /**
  * Base URL for the colors API (no trailing slash).
- * Use your machine's LAN IP when testing on a physical device (not localhost).
- * Set in `.env` as EXPO_PUBLIC_API_URL=http://192.168.x.x:3000
+ * Required: set `EXPO_PUBLIC_API_URL` in `.env` or in `eas.json` → `build.*.env`.
  */
 export function getApiBaseUrl(): string {
   const raw = process.env.EXPO_PUBLIC_API_URL?.trim();
-  if (raw) return raw.replace(/\/$/, '');
-  return 'http://127.0.0.1:3000';
+  if (!raw) {
+    throw new Error(
+      'EXPO_PUBLIC_API_URL is not set. Add it to .env or eas.json (e.g. EXPO_PUBLIC_API_URL=https://your-api.example.com).',
+    );
+  }
+  return raw.replace(/\/$/, '');
 }

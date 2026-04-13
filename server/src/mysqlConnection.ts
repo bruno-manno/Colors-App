@@ -49,8 +49,16 @@ export function resolveMysqlConnection(): ResolvedMysqlConnection {
     return { ...parsed, connectionUri: fromUrl };
   }
 
+  const host = process.env.MYSQL_HOST?.trim();
+  if (!host) {
+    console.error(
+      'FATAL: Set MYSQL_URL, or set MYSQL_HOST (and MYSQL_PORT, MYSQL_USER, MYSQL_PASSWORD, MYSQL_DATABASE)',
+    );
+    process.exit(1);
+  }
+
   return {
-    host: process.env.MYSQL_HOST ?? '127.0.0.1',
+    host,
     port: Number(process.env.MYSQL_PORT) || 3306,
     user: process.env.MYSQL_USER ?? 'root',
     password: process.env.MYSQL_PASSWORD ?? '',
