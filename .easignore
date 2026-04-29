@@ -1,0 +1,14 @@
+.git
+.git/**
+node_modules
+server
+server/**
+.expo
+.expo/**
+dist
+dist/**
+coverage
+coverage/**
+BUILD_NOTES.md
+DELIVERY_PLAN.md
+README.md
