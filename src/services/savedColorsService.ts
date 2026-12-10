@@ -3,7 +3,7 @@ import i18n from '../i18n';
 import type { Color } from '../types/color';
 import { rgbToHex } from '../utils/color';
 import { deleteServerColor, fetchColors, type DbColor } from './colorsApi';
-import { createPhotoCapture } from './photosApi';
+import { createPhotoCapture, deleteServerPhotoCapture } from './photosApi';
 
 export type SavedColorSource = 'color' | 'photo' | 'server';
 
@@ -78,62 +78,90 @@ function isOptionalNumber(v: unknown): v is number | undefined {
   return v === undefined || typeof v === 'number';
 }
 
+/**
+ * Rows from the last read that this version could not validate (e.g. written by a newer app
+ * version). They are hidden from the UI but written back untouched, so nothing is lost.
+ */
+let preservedUnknownRows: unknown[] = [];
+
 /** Returns null if JSON is invalid or not an array (treat as unreadable store). */
-function safeParse(raw: string): SavedColor[] | null {
+function safeParse(raw: string): { valid: SavedColor[]; unknown: unknown[] } | null {
   try {
     const data = JSON.parse(raw) as unknown;
     if (!Array.isArray(data)) return null;
-    return data.filter((row): row is SavedColor => {
-      if (
-        !row ||
-        typeof row !== 'object' ||
-        typeof (row as SavedColor).id !== 'number' ||
-        typeof (row as SavedColor).name !== 'string' ||
-        typeof (row as SavedColor).hex !== 'string' ||
-        typeof (row as SavedColor).r !== 'number' ||
-        typeof (row as SavedColor).g !== 'number' ||
-        typeof (row as SavedColor).b !== 'number' ||
-        typeof (row as SavedColor).createdAt !== 'string'
-      ) {
-        return false;
-      }
-      const s = (row as SavedColor).source;
-      if (s !== undefined && s !== 'color' && s !== 'photo') return false;
-      if (s === 'photo' && typeof (row as SavedColor).photoLocalUri !== 'string') return false;
-      const sc = row as SavedColor;
-      if (!isOptionalString(sc.description)) return false;
-      if (!isOptionalStringArray(sc.tags)) return false;
-      if (!isOptionalString(sc.username)) return false;
-      if (!isOptionalString(sc.photoLocalUri)) return false;
-      if (!isOptionalString(sc.submittedAt)) return false;
-      if (!isOptionalNumber(sc.serverCaptureId)) return false;
-      if (!isOptionalNumber(sc.serverColorId)) return false;
-      if (!isOptionalStringOrNull(sc.photoSampledHex)) return false;
-      return true;
-    });
+    const valid: SavedColor[] = [];
+    const unknown: unknown[] = [];
+    for (const row of data) {
+      if (isValidRow(row)) valid.push(row);
+      else unknown.push(row);
+    }
+    return { valid, unknown };
   } catch {
     return null;
   }
 }
 
+function isValidRow(row: unknown): row is SavedColor {
+  if (
+    !row ||
+    typeof row !== 'object' ||
+    typeof (row as SavedColor).id !== 'number' ||
+    typeof (row as SavedColor).name !== 'string' ||
+    typeof (row as SavedColor).hex !== 'string' ||
+    typeof (row as SavedColor).r !== 'number' ||
+    typeof (row as SavedColor).g !== 'number' ||
+    typeof (row as SavedColor).b !== 'number' ||
+    typeof (row as SavedColor).createdAt !== 'string'
+  ) {
+    return false;
+  }
+  const sc = row as SavedColor;
+  const s = sc.source;
+  if (s !== undefined && s !== 'color' && s !== 'photo') return false;
+  if (s === 'photo' && typeof sc.photoLocalUri !== 'string') return false;
+  if (!isOptionalString(sc.description)) return false;
+  if (!isOptionalStringArray(sc.tags)) return false;
+  if (!isOptionalString(sc.username)) return false;
+  if (!isOptionalString(sc.photoLocalUri)) return false;
+  if (!isOptionalString(sc.submittedAt)) return false;
+  if (!isOptionalNumber(sc.serverCaptureId)) return false;
+  if (!isOptionalNumber(sc.serverColorId)) return false;
+  if (!isOptionalStringOrNull(sc.photoSampledHex)) return false;
+  return true;
+}
+
+const STORE_TMP_FILE = `${STORE_FILE}.tmp`;
+
 async function readAll(): Promise<ListSavedColorsResult> {
   try {
-    const info = await FileSystem.getInfoAsync(STORE_FILE);
-    if (!info.exists) return { ok: true, items: [] };
-    const raw = await FileSystem.readAsStringAsync(STORE_FILE);
+    let path = STORE_FILE;
+    if (!(await FileSystem.getInfoAsync(STORE_FILE)).exists) {
+      // A write interrupted between delete and move leaves only the temp file: recover it.
+      if (!(await FileSystem.getInfoAsync(STORE_TMP_FILE)).exists) {
+        preservedUnknownRows = [];
+        return { ok: true, items: [] };
+      }
+      path = STORE_TMP_FILE;
+    }
+    const raw = await FileSystem.readAsStringAsync(path);
     const parsed = safeParse(raw);
     if (parsed === null) {
       return { ok: false, messageKey: 'savedColors.errors.corrupt' };
     }
-    const items = parsed.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
+    preservedUnknownRows = parsed.unknown;
+    const items = parsed.valid.sort((a, b) => (a.createdAt < b.createdAt ? 1 : -1));
     return { ok: true, items };
   } catch {
     return { ok: false, messageKey: 'savedColors.errors.unreadable' };
   }
 }
 
+/** Write to a temp file first, then swap it in, so a crash never leaves a half-written store. */
 async function writeAll(items: SavedColor[]): Promise<void> {
-  await FileSystem.writeAsStringAsync(STORE_FILE, JSON.stringify(items, null, 2), {});
+  const json = JSON.stringify([...items, ...preservedUnknownRows], null, 2);
+  await FileSystem.writeAsStringAsync(STORE_TMP_FILE, json, {});
+  await FileSystem.deleteAsync(STORE_FILE, { idempotent: true });
+  await FileSystem.moveAsync({ from: STORE_TMP_FILE, to: STORE_FILE });
 }
 
 export async function listSavedColors(): Promise<ListSavedColorsResult> {
@@ -345,26 +373,9 @@ export async function saveColor(input: {
   return { ok: true, data: next };
 }
 
-export async function deleteSavedColor(id: number): Promise<boolean> {
-  const read = await readAll();
-  if (!read.ok) return false;
-  const all = read.items;
-  const victim = all.find((c) => c.id === id);
-  const filtered = all.filter((c) => c.id !== id);
-  if (filtered.length === all.length) return false;
-  if (victim?.photoLocalUri) {
-    try {
-      await FileSystem.deleteAsync(victim.photoLocalUri, { idempotent: true });
-    } catch {
-      // ignore
-    }
-  }
-  await writeAll(filtered);
-  return true;
-}
-
 /**
- * Remove a list row: server-only rows hit the API; on-disk rows remove the file and optionally `DELETE /colors/:id`.
+ * Remove a list row: server-only rows hit the API; on-disk rows remove the file and, when the row
+ * is linked to the server, also `DELETE /colors/:id` or `DELETE /photo-captures/:id` first.
  */
 export async function deleteSavedEntry(item: SavedColor): Promise<boolean> {
   if (item.source === 'server') {
@@ -379,6 +390,10 @@ export async function deleteSavedEntry(item: SavedColor): Promise<boolean> {
 
   if (victim.serverColorId != null) {
     const apiOk = await deleteServerColor(victim.serverColorId);
+    if (!apiOk) return false;
+  }
+  if (victim.serverCaptureId != null) {
+    const apiOk = await deleteServerPhotoCapture(victim.serverCaptureId);
     if (!apiOk) return false;
   }
 

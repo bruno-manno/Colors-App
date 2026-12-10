@@ -5,6 +5,7 @@ import {
   ActivityIndicator,
   Alert,
   Image,
+  Linking,
   Pressable,
   ScrollView,
   StyleSheet,
@@ -24,6 +25,8 @@ import { parseTagsFromRawText } from '../utils/photoCaptureForm';
 import { theme } from '../utils/theme';
 
 type Props = NativeStackScreenProps<RootStackParamList, 'SavePhotoCapture'>;
+
+const PRIVACY_POLICY_URL = process.env.EXPO_PUBLIC_PRIVACY_POLICY_URL?.trim() ?? '';
 
 export function SavePhotoCaptureScreen({ route, navigation }: Props) {
   const { t } = useTranslation();
@@ -296,6 +299,15 @@ export function SavePhotoCaptureScreen({ route, navigation }: Props) {
         />
 
         <Text style={styles.hint}>{t('savePhoto.hint')}</Text>
+        {PRIVACY_POLICY_URL ? (
+          <Pressable
+            accessibilityRole="link"
+            onPress={() => void Linking.openURL(PRIVACY_POLICY_URL)}
+            hitSlop={8}
+          >
+            <Text style={styles.privacyLink}>{t('savePhoto.privacyPolicy')}</Text>
+          </Pressable>
+        ) : null}
 
         <Pressable
           accessibilityRole="button"
@@ -400,6 +412,12 @@ const styles = StyleSheet.create({
   },
   inputMultiline: { minHeight: 88, textAlignVertical: 'top' },
   hint: { color: theme.muted, fontSize: 12, fontWeight: '600', marginTop: 8, lineHeight: 18 },
+  privacyLink: {
+    color: theme.softText,
+    fontSize: 12,
+    fontWeight: '700',
+    textDecorationLine: 'underline',
+  },
   saveButton: {
     marginTop: 12,
     minHeight: 52,

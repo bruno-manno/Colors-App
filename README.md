@@ -21,7 +21,7 @@ Stack routes are defined in [`src/navigation/AppNavigator.tsx`](src/navigation/A
 
 | Route | Purpose |
 |-------|---------|
-| **Home** | Entry: saved colors, camera, gallery, demo image. |
+| **Home** | Entry: saved colors, camera, gallery. |
 | **ColorList** | Local saved colors list and delete. |
 | **Camera** | Capture with intent `compare` or `save`. |
 | **ColorPicker** | Loupe sampling on a still image (compare flow: sample A, then B). |
@@ -38,7 +38,6 @@ Stack routes are defined in [`src/navigation/AppNavigator.tsx`](src/navigation/A
 | **My saved colors** | Opens the local list; from there you can start a capture to add a color. |
 | **Take a photo** | Camera compare flow: sample colors from one or two captures, then results. |
 | **Choose from gallery** | Picks one image, then loupe sampling on [`ColorPickerScreen`](src/screens/ColorPickerScreen.tsx). |
-| **Try demo photo** | Uses a bundled asset; same sampling flow without camera. |
 
 ---
 
@@ -80,7 +79,8 @@ Set in a root `.env` (Expo loads `EXPO_PUBLIC_*` at bundle time):
 | Variable | Purpose |
 |----------|---------|
 | `EXPO_PUBLIC_API_URL` | Base URL of the API, no trailing slash (default `http://127.0.0.1:3000`). On a physical device, use your machine’s LAN IP, e.g. `http://192.168.1.10:3000`. |
-| `EXPO_PUBLIC_API_KEY` | When the server has `API_KEY` set, send the same value (sent as `Authorization: Bearer …` from the app). |
+| `EXPO_PUBLIC_API_KEY` | Optional. Only if the server has `API_KEY` set (sent as `Authorization: Bearer …`). Anything `EXPO_PUBLIC_*` is embedded in the app bundle, so this is **not a secret**: per-device tokens are what protect user data. |
+| `EXPO_PUBLIC_PRIVACY_POLICY_URL` | Optional. When set, the Log photo screen links to it. Required by the app stores before launch. |
 
 See [`src/config/env.ts`](src/config/env.ts).
 
@@ -90,12 +90,26 @@ In [`server/`](server/), run `npm install`, copy [`server/.env.example`](server/
 
 When `API_KEY` is set, all routes except `GET /health` require `Authorization: Bearer <key>` or `X-API-Key: <key>`.
 
+#### Per-device ownership
+
+Each install creates a random 256-bit token on first API call ([`src/services/deviceToken.ts`](src/services/deviceToken.ts)) and sends it as `X-Device-Token`. The server stores only its SHA-256 (`owner_hash`) and scopes every route to it:
+
+| Route | Behavior |
+|-------|----------|
+| `GET /colors` | Only this device's colors. |
+| `POST /colors` | Saves for this device; hex is unique per device. |
+| `DELETE /colors/:id` | Only if owned by this device (else 404). |
+| `POST /photo-captures` | Stores the capture for this device. |
+| `DELETE /photo-captures/:id` | Only if owned by this device (else 404). The app calls it when you delete a logged photo. |
+
+On startup the server migrates older schemas in place (adds `owner_hash`, swaps the global hex unique key for `(owner_hash, hex)`). Rows created before the migration have no owner and are no longer visible to any device. Reinstalling the app creates a new identity.
+
 ---
 
 ## HTTPS, HTTP, and Android
 
 - **Production**: point `EXPO_PUBLIC_API_URL` at **HTTPS**. Prefer TLS on the server or behind a reverse proxy.
-- **Local / LAN over HTTP**: Android blocks cleartext HTTP by default on many builds. This project sets `"usesCleartextTraffic": true` under `expo.android` in [`app.json`](app.json) so **development-style HTTP** (e.g. `http://192.168.x.x:3000`) works against a LAN API. For a store build that only talks to **HTTPS**, remove that flag or set it to `false` and keep `EXPO_PUBLIC_API_URL` on `https://…`.
+- **Local / LAN over HTTP**: Expo Go and development (debug) builds allow plain `http://` (e.g. `http://192.168.x.x:3000`). Release builds (`preview`, `production`) block cleartext HTTP, so their `EXPO_PUBLIC_API_URL` must be `https://…`.
 
 Copy [`.env.example`](.env.example) to `.env` for `EXPO_PUBLIC_*` variables (see [API and environment](#api-and-environment)).
 
@@ -106,7 +120,7 @@ Copy [`.env.example`](.env.example) to `.env` for `EXPO_PUBLIC_*` variables (see
 ```bash
 cd server
 npm install
-# configure .env from .env.example, apply sql/*.sql to MySQL
+# copy .env.example to .env and set MYSQL_URL; tables are created/migrated on startup
 npm run dev
 ```
 

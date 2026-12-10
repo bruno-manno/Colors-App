@@ -78,7 +78,7 @@ npm run dev
 
 ## Manual test checklist (current)
 
-- **Home**: four actions visible; scroll on small screens.
+- **Home**: three actions visible; scroll on small screens.
 - **Saved colors**: list loads; delete works; capture from footer navigates to camera.
 - **Camera**: permission path; shutter; compare vs save intent where applicable.
 - **Color picker**: “Preparing image…” then tap sampling; retry on failure path.

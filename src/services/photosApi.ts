@@ -1,6 +1,5 @@
 import i18n from '../i18n';
-import { getApiAuthHeaders } from '../config/apiAuth';
-import { getApiBaseUrl } from '../config/env';
+import { apiFetch, errorMessage, parseJson } from './apiClient';
 
 export interface PhotoCaptureInput {
   username: string;
@@ -26,34 +25,25 @@ export type PhotosApiResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number; message: string };
 
-function base(): string {
-  return getApiBaseUrl();
-}
+/** Uploads are up to ~1 MB of base64; allow more time than the default. */
+const UPLOAD_TIMEOUT_MS = 30_000;
 
-async function parseJson(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (!text) return null;
+/** Remove a capture this device uploaded. A 404 (already gone / not ours) counts as done. */
+export async function deleteServerPhotoCapture(id: number): Promise<boolean> {
+  if (!Number.isFinite(id) || id < 1) return false;
   try {
-    return JSON.parse(text) as unknown;
+    const res = await apiFetch(`/photo-captures/${id}`, { method: 'DELETE' });
+    return res.ok || res.status === 404;
   } catch {
-    return null;
+    return false;
   }
-}
-
-function errorMessage(body: unknown, fallback: string): string {
-  if (body && typeof body === 'object' && 'error' in body) {
-    const e = (body as { error?: unknown }).error;
-    if (typeof e === 'string') return e;
-  }
-  return fallback;
 }
 
 export async function createPhotoCapture(
   input: PhotoCaptureInput,
 ): Promise<PhotosApiResult<PhotoCaptureCreated>> {
-  const url = `${base()}/photo-captures`;
   if (__DEV__) {
-    console.log('[photosApi.createPhotoCapture] request', { url });
+    console.log('[photosApi.createPhotoCapture] request');
   }
   try {
     let payload: string;
@@ -73,11 +63,15 @@ export async function createPhotoCapture(
       }
       throw stringifyErr;
     }
-    const res = await fetch(url, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...getApiAuthHeaders() },
-      body: payload,
-    });
+    const res = await apiFetch(
+      '/photo-captures',
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: payload,
+      },
+      UPLOAD_TIMEOUT_MS,
+    );
     if (__DEV__) {
       console.log('[photosApi.createPhotoCapture] response', { status: res.status, ok: res.ok });
     }

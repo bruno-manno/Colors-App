@@ -12,7 +12,8 @@
     "eas:whoami": "eas whoami",
     "eas:login": "eas login",
     "eas:init": "eas init",
-    "start:prod": "expo start --no-dev --minify"
+    "start:prod": "expo start --no-dev --minify",
+    "typecheck": "tsc --noEmit"
   },
   "dependencies": {
     "@react-navigation/native": "^7.1.33",
@@ -21,6 +22,7 @@
     "color-name": "^2.1.0",
     "expo": "~55.0.8",
     "expo-camera": "~55.0.23",
+    "expo-crypto": "~55.0.19",
     "expo-file-system": "~55.0.11",
     "expo-image-manipulator": "~55.0.21",
     "expo-image-picker": "~55.0.24",

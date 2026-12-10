@@ -6,7 +6,10 @@ import type { ColorSource } from './ColorSource';
 export class DatabaseColorSource implements ColorSource {
   async getColors(): Promise<Color[]> {
     const saved = await listSavedColorsWithServer();
-    const local = saved.ok ? saved.items : [];
+    // Photo logs without a sampled color carry a placeholder grey hex: never match against them.
+    const local = saved.ok
+      ? saved.items.filter((c) => c.source !== 'photo' || c.photoSampledHex != null)
+      : [];
     return [...local, ...DATABASE_COLORS];
   }
 }
