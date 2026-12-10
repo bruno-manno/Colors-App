@@ -15,13 +15,11 @@
       "supportsTablet": true,
       "bundleIdentifier": "com.aduro.colorsapp",
       "infoPlist": {
-        "NSPhotoLibraryUsageDescription": "Choose a photo to sample colors for comparison.",
         "NSCameraUsageDescription": "Capture photos to sample colors from your scene."
       }
     },
     "android": {
       "package": "com.aduro.colorsapp",
-      "usesCleartextTraffic": false,
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -54,7 +52,7 @@
         "expo-image-picker",
         {
           "microphonePermission": false,
-          "photosPermission": "Allow access to your photos to pick an image for color comparison.",
+          "photosPermission": false,
           "cameraPermission": "Allow camera access to capture images for color sampling."
         }
       ],

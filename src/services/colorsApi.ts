@@ -1,6 +1,5 @@
 import i18n from '../i18n';
-import { getApiAuthHeaders } from '../config/apiAuth';
-import { getApiBaseUrl } from '../config/env';
+import { apiFetch, errorMessage, parseJson } from './apiClient';
 
 export interface DbColor {
   id: number;
@@ -12,34 +11,9 @@ export type ColorsApiResult<T> =
   | { ok: true; data: T }
   | { ok: false; status: number; message: string };
 
-function base(): string {
-  return getApiBaseUrl();
-}
-
-async function parseJson(res: Response): Promise<unknown> {
-  const text = await res.text();
-  if (!text) return null;
-  try {
-    return JSON.parse(text) as unknown;
-  } catch {
-    return null;
-  }
-}
-
-function errorMessage(body: unknown, fallback: string): string {
-  if (body && typeof body === 'object' && 'error' in body) {
-    const e = (body as { error?: unknown }).error;
-    if (typeof e === 'string') return e;
-  }
-  return fallback;
-}
-
 export async function fetchColors(): Promise<ColorsApiResult<DbColor[]>> {
   try {
-    const res = await fetch(`${base()}/colors`, {
-      method: 'GET',
-      headers: { ...getApiAuthHeaders() },
-    });
+    const res = await apiFetch('/colors', { method: 'GET' });
     const body = await parseJson(res);
     if (!res.ok) {
       return {
@@ -72,10 +46,7 @@ export async function fetchColors(): Promise<ColorsApiResult<DbColor[]>> {
 export async function deleteServerColor(id: number): Promise<boolean> {
   if (!Number.isFinite(id) || id < 1) return false;
   try {
-    const res = await fetch(`${base()}/colors/${id}`, {
-      method: 'DELETE',
-      headers: { ...getApiAuthHeaders() },
-    });
+    const res = await apiFetch(`/colors/${id}`, { method: 'DELETE' });
     return res.ok || res.status === 404;
   } catch {
     return false;
@@ -87,9 +58,9 @@ export async function createColor(input: {
   hex: string;
 }): Promise<ColorsApiResult<DbColor>> {
   try {
-    const res = await fetch(`${base()}/colors`, {
+    const res = await apiFetch('/colors', {
       method: 'POST',
-      headers: { 'Content-Type': 'application/json', ...getApiAuthHeaders() },
+      headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name: input.name.trim(), hex: input.hex.trim() }),
     });
     const body = await parseJson(res);

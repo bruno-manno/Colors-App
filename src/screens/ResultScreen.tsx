@@ -60,20 +60,16 @@ export function ResultScreen({ route, navigation }: Props) {
       const withHex = { ...selectedColor, hex: queryHex };
       const source = new ImageColorSource(withHex);
       const reference = new DatabaseColorSource();
-      const result = await service.findBestMatch(
-        source,
-        reference,
-      );
-      const ranked = await service.findTopMatches(
-        source,
-        reference,
-        5,
-      );
-      if (!cancelled) {
-        setRankedMatches(ranked);
+      let ranked: RankedColorMatch[] = [];
+      try {
+        // One pass: the best match is the first ranked entry (avoids a second GET /colors).
+        ranked = await service.findTopMatches(source, reference, 5);
+      } catch (e) {
+        if (__DEV__) console.warn('[Result] comparison failed', e);
       }
       if (!cancelled) {
-        setMatch(result);
+        setRankedMatches(ranked);
+        setMatch(ranked[0] ?? null);
         setLoading(false);
       }
     };

@@ -1,8 +1,9 @@
 -- Photo capture log: binary image + metadata, timestamped per row.
--- Run once against your MySQL database (same DB as colors.sql).
+-- Reference schema. The API creates and migrates this table on startup (server/src/index.ts).
 
 CREATE TABLE IF NOT EXISTS photo_captures (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  owner_hash CHAR(64) NULL,
   username VARCHAR(128) NOT NULL,
   name VARCHAR(255) NOT NULL,
   description TEXT NULL,
@@ -13,5 +14,6 @@ CREATE TABLE IF NOT EXISTS photo_captures (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (id),
   KEY idx_photo_captures_created (created_at),
-  KEY idx_photo_captures_username_created (username, created_at)
+  KEY idx_photo_captures_username_created (username, created_at),
+  KEY idx_photo_captures_owner_created (owner_hash, created_at)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;

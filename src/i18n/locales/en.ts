@@ -48,7 +48,8 @@ export const en = {
     retryA11y: 'Retry loading saved colors',
     deleteA11y: 'Delete saved color {{name}}',
     deleteConfirmTitle: 'Delete color',
-    deleteConfirmMessage: 'Remove “{{name}}” from your list?',
+    deleteConfirmMessage:
+      'Remove “{{name}}” from your list? If it was sent to the server, it is deleted there too.',
     deleteFailedTitle: 'Delete failed',
     deleteFailedBody: 'Could not delete the selected color.',
     filterAll: 'All',
@@ -154,7 +155,9 @@ export const en = {
     descriptionPlaceholder: 'Optional notes',
     tags: 'Tags',
     tagsPlaceholder: 'comma separated, e.g. wall, interior, beige',
-    hint: 'The server stores the image bytes, metadata, sampled color (if any), and a timestamp.',
+    hint:
+      'Submitting uploads this photo, the username, name, description, tags, and sampled color to our server, linked to this device only. Delete it from Saved colors at any time to remove it from the server. Use “Save to my list only” to keep it on this device.',
+    privacyPolicy: 'Privacy policy',
     submit: 'Submit to server',
     submitA11y: 'Submit photo log to server',
     alertNameTitle: 'Name required',
