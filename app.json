@@ -21,7 +21,7 @@
     },
     "android": {
       "package": "com.aduro.colorsapp",
-      "usesCleartextTraffic": true,
+      "usesCleartextTraffic": false,
       "versionCode": 1,
       "adaptiveIcon": {
         "backgroundColor": "#E6F4FE",
@@ -31,16 +31,29 @@
       },
       "predictiveBackGestureEnabled": false,
       "permissions": [
-        "android.permission.CAMERA",
+        "android.permission.CAMERA"
+      ],
+      "blockedPermissions": [
+        "android.permission.RECORD_AUDIO",
         "android.permission.READ_MEDIA_IMAGES",
+        "android.permission.READ_MEDIA_VIDEO",
         "android.permission.READ_EXTERNAL_STORAGE",
-        "android.permission.RECORD_AUDIO"
+        "android.permission.WRITE_EXTERNAL_STORAGE"
       ]
     },
     "plugins": [
       [
+        "expo-camera",
+        {
+          "cameraPermission": "Allow camera access to capture images for color sampling.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
+        }
+      ],
+      [
         "expo-image-picker",
         {
+          "microphonePermission": false,
           "photosPermission": "Allow access to your photos to pick an image for color comparison.",
           "cameraPermission": "Allow camera access to capture images for color sampling."
         }

@@ -33,9 +33,6 @@ export const en = {
     gallerySub: 'One image, then pick your color',
     galleryA11y: 'Choose from gallery',
     galleryHint: 'Pick an image to sample colors with the loupe',
-    alertPhotosTitle: 'Photos',
-    alertPhotosBody:
-      'Photo access is needed to pick an image. You can enable it in system settings.',
     alertGalleryTitle: 'Gallery',
     alertGalleryError: 'Something went wrong opening your photos.',
   },

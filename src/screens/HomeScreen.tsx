@@ -36,13 +36,9 @@ export function HomeScreen({ navigation }: Props) {
   const startGalleryFlow = async () => {
     setBusy(true);
     try {
-      const perm = await ImagePicker.requestMediaLibraryPermissionsAsync();
-      if (!perm.granted) {
-        Alert.alert(t('home.alertPhotosTitle'), t('home.alertPhotosBody'));
-        return;
-      }
+      // System photo picker: no media-library permission needed (Android 13+ Photo Picker / iOS PHPicker).
       const picked = await ImagePicker.launchImageLibraryAsync({
-        mediaTypes: ImagePicker.MediaTypeOptions.Images,
+        mediaTypes: ['images'],
         quality: 1,
       });
       if (picked.canceled || !picked.assets[0]) return;
